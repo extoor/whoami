@@ -2,6 +2,13 @@
 
 All notable changes; versions follow [semver](https://semver.org). Every change raises `VERSION` and adds an entry.
 
+## 0.3.1 (2026-12-12)
+
+- Chart: no 502 during a rollout or a node drain. A stopping pod keeps serving for `preStopSleepSeconds` (5 s,
+  the kubelet's sleep action, Kubernetes 1.30+) while the ingress controller drops its endpoint; rolling updates with
+  `maxUnavailable: 0`; a PodDisruptionBudget (`maxUnavailable: 1`). The Argo CD AppProject example allows
+  PodDisruptionBudget. The program itself is unchanged.
+
 ## 0.3.0 (2026-12-12)
 
 - Removed `--node` / `WHOAMI_NODE` (added in 0.2.0) and the chart's `settings.nodeFromDownwardAPI`: a public page

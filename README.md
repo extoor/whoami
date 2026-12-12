@@ -35,7 +35,7 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.3.0
+  ghcr.io/extoor/whoami:0.3.1
 
 curl http://127.0.0.1:8080/
 ```
@@ -43,7 +43,7 @@ curl http://127.0.0.1:8080/
 ```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.3.0
+Version:     0.3.1
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -63,7 +63,7 @@ Behind Traefik with docker compose:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.3.0
+    image: ghcr.io/extoor/whoami:0.3.1
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -85,7 +85,8 @@ The image runs as UID 65532 and has a built-in health check (`/whoami --healthch
 ## Kubernetes (Helm, Argo CD)
 
 The chart is in [deploy/helm/whoami](deploy/helm/whoami): Deployment (2 replicas spread over nodes, UID 65532,
-read-only root FS, no capabilities, no service account token, seccomp `RuntimeDefault`, exec probes), Service,
+read-only root FS, no capabilities, no service account token, seccomp `RuntimeDefault`, exec probes; rollouts and node drains without 502: `preStop` sleep, `maxUnavailable: 0`,
+PodDisruptionBudget), Service,
 NetworkPolicy (in: only the Traefik pods to 8080; out: nothing), and with `domain` set a cert-manager `Certificate`
 and Traefik `IngressRoute`s (or a standard `Ingress`). Defaults and comments: [values.yaml](deploy/helm/whoami/values.yaml).
 
@@ -176,8 +177,8 @@ What a client can and cannot do:
 Verify an image or a release archive:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.3.0 -R extoor/whoami
-gh attestation verify whoami_0.3.0_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.3.1 -R extoor/whoami
+gh attestation verify whoami_0.3.1_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Found a vulnerability? Please open a private advisory: *Security → Report a vulnerability*.
@@ -193,7 +194,7 @@ make fuzz         # 30 s of fuzzing of the text escaping
 ```
 
 Images are built only by GitHub Actions (`.github/workflows/images.yml`), for linux/amd64 and linux/arm64. Tags:
-`0.3.0`, `0.3`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
+`0.3.1`, `0.3`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
 
 ## Versions
 

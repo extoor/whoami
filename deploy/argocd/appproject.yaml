@@ -21,6 +21,7 @@ spec:
     - {group: '', kind: Namespace}
   namespaceResourceWhitelist:
     - {group: apps, kind: Deployment}
+    - {group: policy, kind: PodDisruptionBudget}
     - {group: '', kind: Service}
     - {group: networking.k8s.io, kind: NetworkPolicy}
     - {group: networking.k8s.io, kind: Ingress}

@@ -60,6 +60,14 @@ networkPolicy:
       podSelector:
         matchLabels: {app.kubernetes.io/name: traefik}
 
+# seconds a stopping pod keeps serving before SIGTERM (0: off); needs Kubernetes 1.30+ (PodLifecycleSleepAction)
+preStopSleepSeconds: 5
+
+# PodDisruptionBudget: a node drain takes at most one pod at a time (only with replicaCount > 1)
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
 resources:
   requests: {cpu: 5m, memory: 16Mi}
   limits: {memory: 32Mi}
