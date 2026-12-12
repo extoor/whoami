@@ -72,12 +72,12 @@ jobs:
             image --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret,misconfig --no-progress whoami:scan
       - name: The image runs and answers
         run: |
-          docker run -d --name w --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 whoami:scan
+          docker run -d --name whoami-test --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 whoami:scan
           for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           curl -fsS http://127.0.0.1:8080/ | grep -q "^Version: *${{ steps.info.outputs.version }}$"
-          test "$(docker inspect -f '{{.Config.User}}' w)" = "65532:65532"
-          docker exec w /whoami --healthcheck
-          docker rm -f w
+          test "$(docker inspect -f '{{.Config.User}}' whoami-test)" = "65532:65532"
+          docker exec whoami-test /whoami --healthcheck
+          docker rm -f whoami-test
 
       # 2. the real build, both architectures, pushed except for pull requests
       - name: Log in to GHCR
