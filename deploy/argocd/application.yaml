@@ -1,0 +1,36 @@
+# Argo CD Application: the chart straight from this repository, in the AppProject "whoami" (appproject.yaml).
+# The domain and the rest are set once, in valuesObject; the image follows `latest` through Image Updater
+# (image-updater.yaml). Real values go into a copy outside git (deploy/local/, git-ignored).
+#   kubectl apply -n argocd -f deploy/argocd/appproject.yaml
+#   kubectl apply -n argocd -f deploy/argocd/application.yaml
+#   kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: whoami
+  namespace: argocd
+spec:
+  project: whoami
+  source:
+    repoURL: https://github.com/extoor/whoami.git
+    targetRevision: main
+    path: deploy/helm/whoami
+    helm:
+      releaseName: whoami
+      valuesObject:
+        domain: whoami.example.org
+        certificate:
+          issuer: {name: letsencrypt, kind: ClusterIssuer}
+        ingressRoute:
+          middlewares: [{name: crowdsec-bouncer, namespace: traefik}]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: whoami
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]
+    # the namespace gets the strictest Pod Security level: whoami runs rootless, read-only, without capabilities
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/warn: restricted

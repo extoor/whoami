@@ -1,0 +1,31 @@
+# Argo CD AppProject for whoami: what this application may deploy and where (least privilege), instead of the
+# project "default" that may deploy anything anywhere.
+#   only this repository as the source;
+#   only the namespace whoami of the local cluster as the destination;
+#   only the kinds the chart renders (plus the Namespace for CreateNamespace=true);
+#   no project roles / tokens: syncs come from the Argo CD controller and Image Updater, people use the global RBAC.
+# Apply before the Application:
+#   kubectl apply -n argocd -f deploy/argocd/appproject.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: whoami
+  namespace: argocd
+spec:
+  description: whoami (github.com/extoor/whoami) in the namespace whoami only
+  sourceRepos: [https://github.com/extoor/whoami.git]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: whoami
+  clusterResourceWhitelist:
+    - {group: '', kind: Namespace}
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: '', kind: Service}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: cert-manager.io, kind: Certificate}
+    - {group: traefik.io, kind: IngressRoute}
+  # objects in the namespace that the chart does not render show up in the UI (no automatic deletion)
+  orphanedResources:
+    warn: true

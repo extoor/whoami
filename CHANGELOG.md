@@ -9,6 +9,11 @@ All notable changes; versions follow [semver](https://semver.org). Every change 
   A test runs the page script under Node.js (skipped where `node` is missing).
 - New `--node` / `WHOAMI_NODE`: the node or host the instance runs on, shown as Node (page, text, JSON `node`).
   In Kubernetes set it from `spec.nodeName`; the title then stays the pod name.
+- Helm chart `deploy/helm/whoami` (Deployment, Service, NetworkPolicy, cert-manager Certificate, Traefik
+  IngressRoutes or an Ingress; Pod Security `restricted`) and Argo CD examples in `deploy/argocd`: an AppProject that
+  allows only this repository, the namespace `whoami` and the chart's kinds, the Application, and an Image Updater
+  rule that follows the digest of `latest`. CI: `chart.yml` (helm lint, kubeconform); `checks.yml` also compares the
+  chart's appVersion with `VERSION`.
 
 ## 0.1.0 (2026-12-12)
 

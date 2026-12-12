@@ -83,6 +83,33 @@ services:
 
 Образ працює під UID 65532, перевірка здоров'я вбудована (`/whoami --healthcheck`), більше нічого не потрібно.
 
+## Kubernetes (Helm, Argo CD)
+
+Чарт лежить у [deploy/helm/whoami](deploy/helm/whoami): Deployment (2 репліки на різних вузлах, UID 65532, коренева
+ФС лише для читання, без capabilities, без токена service account, seccomp `RuntimeDefault`, exec-проби), Service,
+NetworkPolicy (вхідні: лише поди Traefik на 8080; вихідних немає), а з заданим `domain` — `Certificate` cert-manager
+і `IngressRoute` Traefik (або стандартний `Ingress`). Значення за замовчуванням і коментарі:
+[values.yaml](deploy/helm/whoami/values.yaml).
+
+```bash
+helm upgrade --install whoami deploy/helm/whoami -n whoami --create-namespace \
+  --set domain=whoami.example.org --set certificate.issuer.name=letsencrypt
+```
+
+З Argo CD ([deploy/argocd](deploy/argocd)):
+
+| Файл | Що |
+|---|---|
+| [appproject.yaml](deploy/argocd/appproject.yaml) | AppProject `whoami`: лише цей репозиторій, лише namespace `whoami`, лише ті види об'єктів, які рендерить чарт |
+| [application.yaml](deploy/argocd/application.yaml) | Application (автосинхронізація з prune і self-heal, namespace з Pod Security `restricted`); реальні значення — у копію в `deploy/local/` (ігнорується git) |
+| [image-updater.yaml](deploy/argocd/image-updater.yaml) | Argo CD Image Updater: стежить за digest `latest`, пише `image.tag` через API Argo CD, нічого в git |
+
+```bash
+kubectl apply -n argocd -f deploy/argocd/appproject.yaml
+kubectl apply -n argocd -f deploy/argocd/application.yaml      # або ваша копія з deploy/local/
+kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
+```
+
 ## Налаштування
 
 Кожен прапорець має змінну оточення; прапорець важливіший.

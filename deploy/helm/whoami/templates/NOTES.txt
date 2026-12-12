@@ -1,0 +1,8 @@
+whoami {{ .Chart.AppVersion }} ({{ include "whoami.image" . }}), {{ .Values.replicaCount }} replicas.
+{{- if .Values.domain }}
+  curl https://{{ .Values.domain }}/            # text
+  curl 'https://{{ .Values.domain }}/?format=json'
+{{- else }}
+No domain set: only the Service {{ include "whoami.fullname" . }}:8080.
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "whoami.fullname" . }} 8080
+{{- end }}

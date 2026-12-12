@@ -1,0 +1,16 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "whoami.fullname" . }}
+  labels: {{- include "whoami.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "whoami.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
+      ports:
+        - {port: 8080, protocol: TCP}
+  # no egress rules: nothing out
+{{- end }}

@@ -1,0 +1,50 @@
+# The Helm chart (deploy/helm/whoami): lint, render with the test values and with the defaults, validate against the
+# Kubernetes schemas and the cert-manager / Traefik CRDs. Only when the chart or this workflow changes; builds nothing.
+name: chart
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/helm/**
+      - .github/workflows/chart.yml
+  pull_request:
+    paths:
+      - deploy/helm/**
+      - .github/workflows/chart.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chart-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  helm:
+    name: helm lint, kubeconform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: helm lint and render
+        run: |
+          docker run --rm -v "$PWD/deploy/helm:/charts:ro" --entrypoint sh \
+            alpine/helm:3.22.1@sha256:8191701ad1f82ee3695c87211fcbfe6d7b1bb7df92ac1c8de9ccdb0995a6a2c1 -c '
+            set -e
+            helm lint --strict /charts/whoami >&2
+            helm lint --strict /charts/whoami -f /charts/whoami/ci/test-values.yaml >&2
+            helm template whoami /charts/whoami -n whoami
+            echo ---
+            helm template whoami /charts/whoami -n whoami -f /charts/whoami/ci/test-values.yaml
+          ' > rendered.yaml
+      - name: kubeconform
+        run: |
+          docker run --rm -v "$PWD:/w:ro" \
+            ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
+            -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /w/rendered.yaml

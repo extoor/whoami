@@ -2,3 +2,4 @@
 /dist/
 /testdata/fuzz/
 /whoami
+/deploy/local/

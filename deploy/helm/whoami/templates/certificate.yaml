@@ -1,0 +1,12 @@
+{{- if and .Values.domain .Values.certificate.enabled }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "whoami.fullname" . }}
+  labels: {{- include "whoami.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "whoami.fullname" . }}-tls
+  privateKey: {{- toYaml .Values.certificate.privateKey | nindent 4 }}
+  issuerRef: {{- toYaml .Values.certificate.issuer | nindent 4 }}
+  dnsNames: [{{ .Values.domain | quote }}]
+{{- end }}

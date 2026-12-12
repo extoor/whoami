@@ -1,0 +1,27 @@
+{{- if and .Values.domain .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "whoami.fullname" . }}
+  labels: {{- include "whoami.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  tls:
+    - hosts: [{{ .Values.domain | quote }}]
+      secretName: {{ include "whoami.fullname" . }}-tls
+  rules:
+    - host: {{ .Values.domain | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "whoami.fullname" . }}
+                port: {name: http}
+{{- end }}

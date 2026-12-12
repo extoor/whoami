@@ -1,0 +1,37 @@
+{{- if and .Values.domain .Values.ingressRoute.enabled }}
+{{- $name := include "whoami.fullname" . }}
+{{- with .Values.ingressRoute.redirectMiddleware }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}-web
+  labels: {{- include "whoami.labels" $ | nindent 4 }}
+spec:
+  entryPoints: [{{ $.Values.ingressRoute.entryPoints.web }}]
+  routes:
+    - match: Host(`{{ $.Values.domain }}`)
+      kind: Rule
+      services:
+        - {name: {{ $name }}, port: 8080}
+      middlewares:
+        - {name: {{ .name }}, namespace: {{ .namespace }}}
+---
+{{- end }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $name }}-websecure
+  labels: {{- include "whoami.labels" . | nindent 4 }}
+spec:
+  entryPoints: [{{ .Values.ingressRoute.entryPoints.websecure }}]
+  routes:
+    - match: Host(`{{ .Values.domain }}`)
+      kind: Rule
+      services:
+        - {name: {{ $name }}, port: 8080}
+      {{- with .Values.ingressRoute.middlewares }}
+      middlewares: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  tls:
+    secretName: {{ $name }}-tls
+{{- end }}

@@ -82,6 +82,32 @@ services:
 
 The image runs as UID 65532 and has a built-in health check (`/whoami --healthcheck`), so nothing else is needed.
 
+## Kubernetes (Helm, Argo CD)
+
+The chart is in [deploy/helm/whoami](deploy/helm/whoami): Deployment (2 replicas spread over nodes, UID 65532,
+read-only root FS, no capabilities, no service account token, seccomp `RuntimeDefault`, exec probes), Service,
+NetworkPolicy (in: only the Traefik pods to 8080; out: nothing), and with `domain` set a cert-manager `Certificate`
+and Traefik `IngressRoute`s (or a standard `Ingress`). Defaults and comments: [values.yaml](deploy/helm/whoami/values.yaml).
+
+```bash
+helm upgrade --install whoami deploy/helm/whoami -n whoami --create-namespace \
+  --set domain=whoami.example.org --set certificate.issuer.name=letsencrypt
+```
+
+With Argo CD ([deploy/argocd](deploy/argocd)):
+
+| File | What |
+|---|---|
+| [appproject.yaml](deploy/argocd/appproject.yaml) | AppProject `whoami`: only this repository, only the namespace `whoami`, only the kinds the chart renders |
+| [application.yaml](deploy/argocd/application.yaml) | the Application (auto sync with prune and self-heal, namespace with Pod Security `restricted`); put the real values into a copy in `deploy/local/` (git-ignored) |
+| [image-updater.yaml](deploy/argocd/image-updater.yaml) | Argo CD Image Updater: follows the digest of `latest`, writes `image.tag` through the Argo CD API, nothing to git |
+
+```bash
+kubectl apply -n argocd -f deploy/argocd/appproject.yaml
+kubectl apply -n argocd -f deploy/argocd/application.yaml      # or your copy from deploy/local/
+kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
+```
+
 ## Settings
 
 Every flag has an environment variable; the flag wins.

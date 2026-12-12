@@ -1,0 +1,21 @@
+# Argo CD Image Updater (v1.x): follows the `latest` tag of the image in GHCR (moved by every build of main) and sets
+# the chart's image.tag of the Application to latest@sha256:<digest>. Write-back through the Argo CD API (the
+# Application's parameters): nothing is written to git. The image is public: no registry credentials.
+#   kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: whoami
+  namespace: argocd
+spec:
+  applicationRefs:
+    - namePattern: whoami
+      images:
+        - alias: whoami
+          imageName: ghcr.io/extoor/whoami:latest
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: [linux/amd64, linux/arm64]
+          manifestTargets:
+            helm:
+              tag: image.tag

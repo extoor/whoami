@@ -1,0 +1,71 @@
+# Generic defaults. Real domains and issuers go into the Argo CD Application (valuesObject) or a values file outside
+# this repository.
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/extoor/whoami
+  # empty: the chart's appVersion. Argo CD Image Updater sets "latest@sha256:<digest>" here.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Settings of whoami (README "Settings"); every key here becomes an env variable.
+settings:
+  # name of the node the pod runs on, shown as Node (downward API)
+  nodeFromDownwardAPI: true
+  # label shown as the title instead of the pod name (WHOAMI_NAME); empty: the pod name
+  name: ""
+  # client address from the last X-Forwarded-For entry; true only behind a proxy that sets it (Traefik, nginx)
+  trustProxy: true
+  showIPs: false
+  maxInFlight: 64
+  # debug, info, warn, error; per component: info,http=debug
+  logLevel: info
+  logFormat: text
+  # pretty, combined or json
+  accessLogFormat: combined
+
+# The public host name. Empty: no Certificate, Ingress or IngressRoute is rendered (Service only).
+domain: ""
+
+# TLS certificate from cert-manager for `domain` (secret <fullname>-tls).
+certificate:
+  enabled: true
+  issuer:
+    name: letsencrypt
+    kind: ClusterIssuer
+  # ECDSA P-256: cheaper handshakes than RSA, a new key on every renewal
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+
+# Traefik IngressRoutes (traefik.io/v1alpha1): HTTP → HTTPS redirect and the HTTPS route.
+ingressRoute:
+  enabled: true
+  entryPoints: {web: web, websecure: websecure}
+  # middleware of the HTTP route that redirects to HTTPS (empty: no HTTP route)
+  redirectMiddleware: {name: redirect-scheme, namespace: traefik}
+  # middlewares of the HTTPS route, e.g. [{name: crowdsec-bouncer, namespace: traefik}]
+  middlewares: []
+
+# A standard Ingress instead of (or next to) the IngressRoutes.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+
+# In: only from the ingress controller pods to the HTTP port. Out: nothing (whoami calls no one).
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: traefik}
+      podSelector:
+        matchLabels: {app.kubernetes.io/name: traefik}
+
+resources:
+  requests: {cpu: 5m, memory: 16Mi}
+  limits: {memory: 32Mi}
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

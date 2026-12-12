@@ -1,0 +1,5 @@
+domain: whoami.example.org
+settings: {name: edge-1}
+ingress: {enabled: true, className: traefik}
+ingressRoute:
+  middlewares: [{name: crowdsec-bouncer, namespace: traefik}]

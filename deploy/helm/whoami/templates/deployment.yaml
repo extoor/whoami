@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "whoami.fullname" . }}
+  labels: {{- include "whoami.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {{- include "whoami.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "whoami.selectorLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "whoami.selectorLabels" . | nindent 14 }}
+      containers:
+        - name: whoami
+          image: {{ include "whoami.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 8080, protocol: TCP}
+          env:
+            {{- if .Values.settings.nodeFromDownwardAPI }}
+            - name: WHOAMI_NODE
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            {{- end }}
+            {{- with .Values.settings.name }}
+            - {name: WHOAMI_NAME, value: {{ . | quote }}}
+            {{- end }}
+            - {name: WHOAMI_TRUST_PROXY, value: {{ .Values.settings.trustProxy | quote }}}
+            - {name: WHOAMI_SHOW_IPS, value: {{ .Values.settings.showIPs | quote }}}
+            - {name: WHOAMI_MAX_IN_FLIGHT, value: {{ .Values.settings.maxInFlight | quote }}}
+            - {name: WHOAMI_LOG_LEVEL, value: {{ .Values.settings.logLevel | quote }}}
+            - {name: WHOAMI_LOG_FORMAT, value: {{ .Values.settings.logFormat | quote }}}
+            - {name: WHOAMI_ACCESS_LOG_FORMAT, value: {{ .Values.settings.accessLogFormat | quote }}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          # the image's own health check (GET /healthz on 127.0.0.1): works under any NetworkPolicy
+          startupProbe:
+            exec: {command: [/whoami, --healthcheck]}
+            periodSeconds: 2
+            failureThreshold: 15
+          livenessProbe:
+            exec: {command: [/whoami, --healthcheck]}
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            exec: {command: [/whoami, --healthcheck]}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,5 +1,6 @@
 # Checks of the repository itself, on every push and pull request (docs-only ones too): the history has no secrets
-# (the repository is public), no binaries or large files are tracked, VERSION and CHANGELOG.md agree.
+# (the repository is public), no binaries or large files are tracked, VERSION, CHANGELOG.md and the chart's
+# appVersion agree.
 # Code checks: ci.yml.
 name: checks
 
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   repo:
-    name: no binaries, VERSION and CHANGELOG
+    name: no binaries, VERSION, CHANGELOG, chart appVersion
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +37,8 @@ jobs:
           v=$(cat VERSION)
           top=$(sed -n 's/^## \([0-9][^ ]*\) .*/\1/p' CHANGELOG.md | head -1)
           [ "$top" = "$v" ] || { echo "::error::CHANGELOG.md starts with $top, VERSION is $v"; exit 1; }
+          app=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' deploy/helm/whoami/Chart.yaml)
+          [ "$app" = "$v" ] || { echo "::error::chart appVersion is $app, VERSION is $v"; exit 1; }
 
   secrets:
     name: gitleaks (whole history)
