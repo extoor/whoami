@@ -14,6 +14,9 @@ spec:
         - alias: whoami
           imageName: ghcr.io/extoor/whoami:latest
           commonUpdateSettings:
+            # Argo CD may leave status.summary.images of the Application empty; the updater then skips the image
+            # ("images_skipped=1") unless forced. The chart always runs this image, so forcing is safe.
+            forceUpdate: true
             updateStrategy: digest
             platforms: [linux/amd64, linux/arm64]
           manifestTargets:
