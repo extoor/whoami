@@ -78,7 +78,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	accessLogFormat := fs.String("access-log-format", env("WHOAMI_ACCESS_LOG_FORMAT", "pretty"),
 		"pretty (for people), combined (Apache) or json ($WHOAMI_ACCESS_LOG_FORMAT)")
 	colorMode := fs.String("color", env("WHOAMI_COLOR", "auto"), "colours in the pretty access log: auto (terminal only), always, never ($WHOAMI_COLOR)")
-	healthcheck := fs.Bool("healthcheck", false, "check GET /healthz of the running server on --listen and exit 0 or 1 (for HEALTHCHECK)")
+	tlsCert := fs.String("tls-cert", env("WHOAMI_TLS_CERT", ""), "PEM certificate (chain): serve HTTPS only, TLS 1.3 ($WHOAMI_TLS_CERT)")
+	tlsKey := fs.String("tls-key", env("WHOAMI_TLS_KEY", ""), "PEM private key of --tls-cert ($WHOAMI_TLS_KEY)")
+	tlsClientCA := fs.String("tls-client-ca", env("WHOAMI_TLS_CLIENT_CA", ""),
+		"PEM CA certificate(s): require a client certificate signed by them (mutual TLS) ($WHOAMI_TLS_CLIENT_CA)")
+	healthListen := fs.String("health-listen", env("WHOAMI_HEALTH_LISTEN", "127.0.0.1:8081"),
+		"with TLS: plain-HTTP address that serves only /healthz, for --healthcheck ($WHOAMI_HEALTH_LISTEN)")
+	healthcheck := fs.Bool("healthcheck", false,
+		"check GET /healthz of the running server (--listen, or --health-listen with TLS) and exit 0 or 1 (for HEALTHCHECK)")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -94,7 +101,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "whoami %s (commit %s, %s)\n", version, commit, date)
 		return 0
 	}
+	useTLS := *tlsCert != "" || *tlsKey != "" || *tlsClientCA != ""
 	if *healthcheck {
+		if useTLS {
+			return checkHealth(*healthListen, stderr)
+		}
 		return checkHealth(*listen, stderr)
 	}
 
@@ -143,19 +154,60 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ErrorLog: slog.NewLogLogger(lg("http").Handler(), slog.LevelDebug),
 	}
 
+	var health *http.Server
+	if useTLS {
+		cfg, err := tlsConfig(*tlsCert, *tlsKey, *tlsClientCA)
+		if err != nil {
+			lg("main").Error("bad TLS settings", "err", err)
+			return 2
+		}
+		srv.TLSConfig = cfg
+		health = &http.Server{
+			Addr:              *healthListen,
+			Handler:           healthOnly(),
+			MaxHeaderBytes:    maxHeaderBytes,
+			ReadHeaderTimeout: readHeaderTimeout,
+			ReadTimeout:       readTimeout,
+			WriteTimeout:      writeTimeout,
+			IdleTimeout:       idleTimeout,
+			ErrorLog:          slog.NewLogLogger(lg("http").Handler(), slog.LevelDebug),
+		}
+	}
+
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		lg("main").Error("cannot listen", "addr", *listen, "err", err)
 		return 1
 	}
+	var hln net.Listener
+	if health != nil {
+		if hln, err = net.Listen("tcp", *healthListen); err != nil {
+			_ = ln.Close()
+			lg("main").Error("cannot listen", "addr", *healthListen, "err", err)
+			return 1
+		}
+	}
 	lg("main").Info("listening", "addr", ln.Addr().String(), "version", version, "commit", commit,
 		"name", *name, "show_ips", *showIPs, "trust_proxy", *trustProxy, "max_in_flight", *maxInFlight,
-		"log_level", spec.String(), "access_log", *accessLogOn, "access_log_format", *accessLogFormat, "color", color)
+		"log_level", spec.String(), "access_log", *accessLogOn, "access_log_format", *accessLogFormat, "color", color,
+		"tls", useTLS, "client_cert_required", *tlsClientCA != "")
+	if hln != nil {
+		lg("main").Info("health endpoint (plain HTTP, /healthz only)", "addr", hln.Addr().String())
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
+	errc := make(chan error, 2)
+	go func() {
+		if useTLS {
+			errc <- srv.ServeTLS(ln, "", "") // certificates from TLSConfig.GetCertificate
+		} else {
+			errc <- srv.Serve(ln)
+		}
+	}()
+	if hln != nil {
+		go func() { errc <- health.Serve(hln) }()
+	}
 
 	select {
 	case err := <-errc:
@@ -167,6 +219,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		lg("main").Info("stopping", "timeout", shutdownTimeout)
 		sctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
+		if health != nil {
+			_ = health.Shutdown(sctx)
+		}
 		if err := srv.Shutdown(sctx); err != nil {
 			lg("main").Warn("shutdown not clean", "err", err)
 			return 1
@@ -174,6 +229,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	lg("main").Info("stopped")
 	return 0
+}
+
+// healthOnly answers GET / HEAD /healthz with "ok" and everything else with 404 (the plain-HTTP health endpoint
+// next to a TLS listener: it tells nothing about requests).
+func healthOnly() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != healthPath {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, "ok\n")
+	})
 }
 
 // useColor: auto colours only a terminal, and never when $NO_COLOR is set (https://no-color.org).

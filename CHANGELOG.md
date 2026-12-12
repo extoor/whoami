@@ -2,6 +2,17 @@
 
 All notable changes; versions follow [semver](https://semver.org). Every change raises `VERSION` and adds an entry.
 
+## 0.4.0 (2026-12-12)
+
+- TLS: `--tls-cert` / `--tls-key` (`WHOAMI_TLS_CERT`, `WHOAMI_TLS_KEY`) serve HTTPS only, TLS 1.3 only; a renewed
+  certificate is loaded again when its file changes (checked at most every 10 s), a broken renewal keeps the old one.
+- Mutual TLS: `--tls-client-ca` (`WHOAMI_TLS_CLIENT_CA`) requires a client certificate signed by that CA, e.g. the one
+  Traefik presents through a serversTransport. A client without it gets no answer (the handshake fails).
+- With TLS, `/healthz` is also served over plain HTTP on `--health-listen` (`WHOAMI_HEALTH_LISTEN`, default
+  `127.0.0.1:8081`, nothing else there), and `--healthcheck` asks that address, so the image's health check needs no
+  client certificate. Without TLS nothing changes.
+- Chart 0.4.0: appVersion 0.4.0 (no chart changes; in Kubernetes TLS ends at the ingress).
+
 ## 0.3.1 (2026-12-12)
 
 - Chart: no 502 during a rollout or a node drain. A stopping pod keeps serving for `preStopSleepSeconds` (5 s,
