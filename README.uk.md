@@ -36,7 +36,7 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.2.0
+  ghcr.io/extoor/whoami:0.3.0
 
 curl http://127.0.0.1:8080/
 ```
@@ -44,7 +44,7 @@ curl http://127.0.0.1:8080/
 ```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.2.0
+Version:     0.3.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -64,7 +64,7 @@ Headers:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.2.0
+    image: ghcr.io/extoor/whoami:0.3.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -118,7 +118,6 @@ kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
 |---|---|---|---|
 | `--listen` | `WHOAMI_LISTEN` | `:8080` | адреса, на якій слухати |
 | `--name` | `WHOAMI_NAME` | — | мітка екземпляра, показується першою (до 128 байт) |
-| `--node` | `WHOAMI_NODE` | — | вузол / хост, де працює екземпляр, показується як Node (Kubernetes: `spec.nodeName` через downward API; до 128 байт) |
 | `--show-ips` | `WHOAMI_SHOW_IPS` | `false` | показувати адреси мережевих інтерфейсів (внутрішні адреси: за замовчуванням вимкнено) |
 | `--trust-proxy` | `WHOAMI_TRUST_PROXY` | `false` | адреса клієнта з останнього запису `X-Forwarded-For`; лише за проксі, який його ставить |
 | `--max-in-flight` | `WHOAMI_MAX_IN_FLIGHT` | `64` | запитів одночасно (1–10000), решті `503` |
@@ -181,8 +180,8 @@ Access log (stdout), `pretty`:
 Перевірити образ або архів релізу:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.2.0 -R extoor/whoami
-gh attestation verify whoami_0.2.0_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.3.0 -R extoor/whoami
+gh attestation verify whoami_0.3.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Знайшли вразливість? Повідомте приватно: *Security → Report a vulnerability*.
@@ -198,7 +197,7 @@ make fuzz         # 30 с фазингу екранування тексту
 ```
 
 Образи збирає лише GitHub Actions (`.github/workflows/images.yml`), для linux/amd64 і linux/arm64. Теги:
-`0.2.0`, `0.2`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (щотижнева перезбірка).
+`0.3.0`, `0.3`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (щотижнева перезбірка).
 
 ## Версії
 

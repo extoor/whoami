@@ -61,16 +61,15 @@ const pageHTML = `<!DOCTYPE html>
   <div class="logo">?</div>
   <div>
     <h1>{{if .Name}}{{.Name}}{{else}}{{.Hostname}}{{end}}</h1>
-    <div class="sub">{{if .Name}}{{.Hostname}} · {{end}}{{if .Node}}{{.Node}} · {{end}}whoami <span class="pill">{{.Version}}</span></div>
+    <div class="sub">{{if .Name}}{{.Hostname}} · {{end}}whoami <span class="pill">{{.Version}}</span></div>
   </div>
 </header>
 <div class="grid">
   <section>
-    <h2>Server</h2>
+    <h2>Instance</h2>
     <dl>
       {{if .Name}}<dt>Name</dt><dd>{{.Name}}</dd>{{end}}
       <dt>Hostname</dt><dd>{{.Hostname}}</dd>
-      {{if .Node}}<dt>Node</dt><dd>{{.Node}}</dd>{{end}}
       {{range .IPs}}<dt>IP</dt><dd>{{.}}</dd>{{end}}
       <dt>Version</dt><dd>{{.Version}}</dd>
       <dt>Time</dt><dd><time datetime="{{.Time.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.Time.UTC.Format "2006-01-02 15:04:05 UTC"}}</time></dd>

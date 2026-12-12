@@ -31,7 +31,6 @@ const (
 // Options of the handler (flags / environment, main.go).
 type Options struct {
 	Name        string // label of this instance, shown first (WHOAMI_NAME)
-	Node        string // node / host the instance runs on (WHOAMI_NODE)
 	ShowIPs     bool   // list the addresses of the network interfaces (off by default: internal addresses)
 	TrustProxy  bool   // the client is the last X-Forwarded-For address (only behind a proxy that sets it)
 	MaxInFlight int    // requests served at once; more get 503
@@ -44,7 +43,6 @@ type Options struct {
 type Info struct {
 	Name     string    `json:"name,omitempty"`
 	Hostname string    `json:"hostname"`
-	Node     string    `json:"node,omitempty"`
 	Version  string    `json:"version"`
 	Time     time.Time `json:"time"`
 	IPs      []string  `json:"ips,omitempty"`
@@ -200,7 +198,6 @@ func (h *handler) collect(r *http.Request) Info {
 	info := Info{
 		Name:     h.opts.Name,
 		Hostname: host,
-		Node:     h.opts.Node,
 		Version:  version,
 		Time:     h.opts.Now(),
 		Request: Request{
@@ -333,9 +330,6 @@ func renderText(w http.ResponseWriter, in Info) error {
 		row("Name", in.Name)
 	}
 	row("Hostname", in.Hostname)
-	if in.Node != "" {
-		row("Node", in.Node)
-	}
 	for _, ip := range in.IPs {
 		row("IP", ip)
 	}

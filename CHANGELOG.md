@@ -2,6 +2,12 @@
 
 All notable changes; versions follow [semver](https://semver.org). Every change raises `VERSION` and adds an entry.
 
+## 0.3.0 (2026-12-12)
+
+- Removed `--node` / `WHOAMI_NODE` (added in 0.2.0) and the chart's `settings.nodeFromDownwardAPI`: a public page
+  should not tell which node or host it runs on. The page shows the pod / container name only; the "Server" block
+  is now called "Instance". An old `WHOAMI_NODE` in the environment is ignored.
+
 ## 0.2.0 (2026-12-12)
 
 - Fix: the HTML page showed the time in UTC instead of the browser's time zone. The script passed `dateStyle` /

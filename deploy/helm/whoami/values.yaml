@@ -11,9 +11,8 @@ image:
 
 # Settings of whoami (README "Settings"); every key here becomes an env variable.
 settings:
-  # name of the node the pod runs on, shown as Node (downward API)
-  nodeFromDownwardAPI: true
-  # label shown as the title instead of the pod name (WHOAMI_NAME); empty: the pod name
+  # label shown as the title instead of the pod name (WHOAMI_NAME); empty: the pod name. Do not put node or host
+  # names here: the page is public, it should not tell where it runs.
   name: ""
   # client address from the last X-Forwarded-For entry; true only behind a proxy that sets it (Traefik, nginx)
   trustProxy: true
