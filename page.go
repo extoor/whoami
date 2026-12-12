@@ -40,7 +40,7 @@ footer{margin-top:20px;color:var(--muted);font-size:13px;text-align:center}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 `
 
-const pageJS = `for(const t of document.querySelectorAll("time[datetime]")){const d=new Date(t.getAttribute("datetime"));if(!isNaN(d))t.textContent=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium",timeZoneName:"short"}).format(d)}`
+const pageJS = `for(const t of document.querySelectorAll("time[datetime]")){const d=new Date(t.getAttribute("datetime"));if(!isNaN(d))t.textContent=new Intl.DateTimeFormat(undefined,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",timeZoneName:"short"}).format(d)}`
 
 // favicon: a small SVG as a data: URL (allowed by img-src data:)
 const favicon = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3E%3F%3C/text%3E%3C/svg%3E`
@@ -61,7 +61,7 @@ const pageHTML = `<!DOCTYPE html>
   <div class="logo">?</div>
   <div>
     <h1>{{if .Name}}{{.Name}}{{else}}{{.Hostname}}{{end}}</h1>
-    <div class="sub">{{if .Name}}{{.Hostname}} · {{end}}whoami <span class="pill">{{.Version}}</span></div>
+    <div class="sub">{{if .Name}}{{.Hostname}} · {{end}}{{if .Node}}{{.Node}} · {{end}}whoami <span class="pill">{{.Version}}</span></div>
   </div>
 </header>
 <div class="grid">
@@ -70,6 +70,7 @@ const pageHTML = `<!DOCTYPE html>
     <dl>
       {{if .Name}}<dt>Name</dt><dd>{{.Name}}</dd>{{end}}
       <dt>Hostname</dt><dd>{{.Hostname}}</dd>
+      {{if .Node}}<dt>Node</dt><dd>{{.Node}}</dd>{{end}}
       {{range .IPs}}<dt>IP</dt><dd>{{.}}</dd>{{end}}
       <dt>Version</dt><dd>{{.Version}}</dd>
       <dt>Time</dt><dd><time datetime="{{.Time.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.Time.UTC.Format "2006-01-02 15:04:05 UTC"}}</time></dd>

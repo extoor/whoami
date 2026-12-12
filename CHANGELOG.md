@@ -2,6 +2,14 @@
 
 All notable changes; versions follow [semver](https://semver.org). Every change raises `VERSION` and adds an entry.
 
+## 0.2.0 (2026-12-12)
+
+- Fix: the HTML page showed the time in UTC instead of the browser's time zone. The script passed `dateStyle` /
+  `timeStyle` together with `timeZoneName`, which `Intl.DateTimeFormat` rejects; it now lists the fields one by one.
+  A test runs the page script under Node.js (skipped where `node` is missing).
+- New `--node` / `WHOAMI_NODE`: the node or host the instance runs on, shown as Node (page, text, JSON `node`).
+  In Kubernetes set it from `spec.nodeName`; the title then stays the pod name.
+
 ## 0.1.0 (2026-12-12)
 
 - First version: a read-only HTTP service that shows who answered (name, host name, version, time) and what it saw

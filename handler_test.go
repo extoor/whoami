@@ -67,7 +67,7 @@ func TestNegotiation(t *testing.T) {
 }
 
 func TestJSON(t *testing.T) {
-	h := testHandler(Options{Name: "edge-1", ShowIPs: true})
+	h := testHandler(Options{Name: "edge-1", Node: "node-7", ShowIPs: true})
 	r := httptest.NewRequest("GET", "/a?b=c", nil)
 	r.Header.Set("Accept", "application/json")
 	r.Header.Set("X-Test", "1")
@@ -76,7 +76,7 @@ func TestJSON(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &in); err != nil {
 		t.Fatalf("not JSON: %v", err)
 	}
-	if in.Name != "edge-1" || in.Hostname != "host-1" || in.Request.URI != "/a?b=c" || in.Request.Method != "GET" {
+	if in.Name != "edge-1" || in.Node != "node-7" || in.Hostname != "host-1" || in.Request.URI != "/a?b=c" || in.Request.Method != "GET" {
 		t.Errorf("unexpected info: %+v", in)
 	}
 	if len(in.IPs) != 1 || in.IPs[0] != "10.0.0.5" {

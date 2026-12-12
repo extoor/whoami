@@ -35,7 +35,7 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.1.0
+  ghcr.io/extoor/whoami:0.2.0
 
 curl http://127.0.0.1:8080/
 ```
@@ -43,7 +43,7 @@ curl http://127.0.0.1:8080/
 ```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.1.0
+Version:     0.2.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -63,7 +63,7 @@ Behind Traefik with docker compose:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.1.0
+    image: ghcr.io/extoor/whoami:0.2.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -90,6 +90,7 @@ Every flag has an environment variable; the flag wins.
 |---|---|---|---|
 | `--listen` | `WHOAMI_LISTEN` | `:8080` | address to listen on |
 | `--name` | `WHOAMI_NAME` | — | label of this instance, shown first (up to 128 bytes) |
+| `--node` | `WHOAMI_NODE` | — | node / host the instance runs on, shown as Node (Kubernetes: `spec.nodeName` via the downward API; up to 128 bytes) |
 | `--show-ips` | `WHOAMI_SHOW_IPS` | `false` | show the addresses of the network interfaces (internal addresses: off by default) |
 | `--trust-proxy` | `WHOAMI_TRUST_PROXY` | `false` | client address from the last `X-Forwarded-For` entry; only behind a proxy that sets it |
 | `--max-in-flight` | `WHOAMI_MAX_IN_FLIGHT` | `64` | requests served at once (1–10000), more get `503` |
@@ -150,8 +151,8 @@ What a client can and cannot do:
 Verify an image or a release archive:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.1.0 -R extoor/whoami
-gh attestation verify whoami_0.1.0_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.2.0 -R extoor/whoami
+gh attestation verify whoami_0.2.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Found a vulnerability? Please open a private advisory: *Security → Report a vulnerability*.
@@ -167,7 +168,7 @@ make fuzz         # 30 s of fuzzing of the text escaping
 ```
 
 Images are built only by GitHub Actions (`.github/workflows/images.yml`), for linux/amd64 and linux/arm64. Tags:
-`0.1.0`, `0.1`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
+`0.2.0`, `0.2`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
 
 ## Versions
 

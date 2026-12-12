@@ -68,6 +68,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	listen := fs.String("listen", env("WHOAMI_LISTEN", ":8080"), "address to listen on ($WHOAMI_LISTEN)")
 	name := fs.String("name", env("WHOAMI_NAME", ""), "label of this instance, shown first ($WHOAMI_NAME)")
+	node := fs.String("node", env("WHOAMI_NODE", ""), "node / host the instance runs on, shown as Node (Kubernetes: spec.nodeName) ($WHOAMI_NODE)")
 	showIPs := fs.Bool("show-ips", envBool("WHOAMI_SHOW_IPS", false), "show the addresses of the network interfaces ($WHOAMI_SHOW_IPS)")
 	trustProxy := fs.Bool("trust-proxy", envBool("WHOAMI_TRUST_PROXY", false),
 		"client address from the last X-Forwarded-For entry; only behind a proxy that sets it ($WHOAMI_TRUST_PROXY)")
@@ -124,9 +125,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		lg("main").Error("bad --name: longer than 128 bytes", "length", len(*name))
 		return 2
 	}
+	if len(*node) > 128 {
+		lg("main").Error("bad --node: longer than 128 bytes", "length", len(*node))
+		return 2
+	}
 
 	var h http.Handler = newHandler(Options{
-		Name: *name, ShowIPs: *showIPs, TrustProxy: *trustProxy, MaxInFlight: *maxInFlight,
+		Name: *name, Node: *node, ShowIPs: *showIPs, TrustProxy: *trustProxy, MaxInFlight: *maxInFlight,
 	})
 	if *accessLogOn {
 		h = accessLog(h, stdout, AccessLogConfig{Format: *accessLogFormat, Color: color, TrustProxy: *trustProxy})
@@ -149,7 +154,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	lg("main").Info("listening", "addr", ln.Addr().String(), "version", version, "commit", commit,
-		"name", *name, "show_ips", *showIPs, "trust_proxy", *trustProxy, "max_in_flight", *maxInFlight,
+		"name", *name, "node", *node, "show_ips", *showIPs, "trust_proxy", *trustProxy, "max_in_flight", *maxInFlight,
 		"log_level", spec.String(), "access_log", *accessLogOn, "access_log_format", *accessLogFormat, "color", color)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
