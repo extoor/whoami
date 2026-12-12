@@ -35,7 +35,7 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.3.1
+  ghcr.io/extoor/whoami:0.4.0
 
 curl http://127.0.0.1:8080/
 ```
@@ -43,7 +43,7 @@ curl http://127.0.0.1:8080/
 ```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.3.1
+Version:     0.4.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -63,7 +63,7 @@ Behind Traefik with docker compose:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.3.1
+    image: ghcr.io/extoor/whoami:0.4.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -81,6 +81,27 @@ services:
 ```
 
 The image runs as UID 65532 and has a built-in health check (`/whoami --healthcheck`), so nothing else is needed.
+
+Mutual TLS between Traefik and whoami (Traefik presents a client certificate, whoami serves HTTPS with its own):
+
+```yaml
+services:
+  whoami:
+    # … as above, plus:
+    environment:
+      WHOAMI_TLS_CERT: /certs/whoami.service.pem
+      WHOAMI_TLS_KEY: /certs/whoami.service-key.pem
+      WHOAMI_TLS_CLIENT_CA: /certs/rootCA.pem     # only clients with a certificate of this CA get an answer
+    volumes:
+      - ./certs:/certs:ro                        # readable by UID 65532
+    labels:
+      traefik.http.services.whoami.loadbalancer.server.scheme: https
+      traefik.http.services.whoami.loadbalancer.serverstransport: whoami@file   # rootCAs + client certificate
+      traefik.http.services.whoami.loadbalancer.healthcheck.path: /healthz
+```
+
+With TLS the health check of the image asks a second, plain-HTTP listener on `127.0.0.1:8081` that serves only
+`/healthz`, so it needs no client certificate. A renewed certificate is picked up without a restart.
 
 ## Kubernetes (Helm, Argo CD)
 
@@ -125,7 +146,11 @@ Every flag has an environment variable; the flag wins.
 | `--color` | `WHOAMI_COLOR` | `auto` | colours of the pretty access log: `auto` (terminal only, not with `NO_COLOR`), `always`, `never` |
 | `--log-level` | `WHOAMI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`; per component: `info,http=debug` (components `main`, `http`) |
 | `--log-format` | `WHOAMI_LOG_FORMAT` | `text` | service log on stderr: `text` (key=value) or `json` |
-| `--healthcheck` | — | — | check `GET /healthz` of the running server and exit 0 / 1 |
+| `--tls-cert` | `WHOAMI_TLS_CERT` | — | PEM certificate (chain): serve HTTPS only, TLS 1.3; reloaded when the file changes |
+| `--tls-key` | `WHOAMI_TLS_KEY` | — | PEM private key of `--tls-cert` |
+| `--tls-client-ca` | `WHOAMI_TLS_CLIENT_CA` | — | PEM CA certificate(s): require a client certificate signed by them (mutual TLS) |
+| `--health-listen` | `WHOAMI_HEALTH_LISTEN` | `127.0.0.1:8081` | with TLS: plain-HTTP address that serves only `/healthz` (for `--healthcheck`) |
+| `--healthcheck` | — | — | check `GET /healthz` of the running server (`--listen`, or `--health-listen` with TLS) and exit 0 / 1 |
 | `--version` | — | — | print the version and exit |
 
 ## Endpoints
@@ -166,6 +191,9 @@ What a client can and cannot do:
 - **Browser hardening.** `Content-Security-Policy` with `default-src 'none'` and hashes for the one inline style and
   script, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, no CORS.
+- **TLS.** With `--tls-cert` HTTPS only, TLS 1.3 only; with `--tls-client-ca` a client without a certificate of that
+  CA gets no answer at all (the handshake fails). The plain health listener is on the loopback and answers `/healthz`
+  only.
 - **Less to leak.** Interface addresses only with `--show-ips`; `X-Forwarded-For` is ignored unless `--trust-proxy`.
 - **Image.** `FROM scratch`: one static binary, no shell, no OS packages; UID 65532; works with a read-only root and no
   capabilities. Every image build is scanned with trivy and fails on any HIGH or CRITICAL finding before it is
@@ -177,8 +205,8 @@ What a client can and cannot do:
 Verify an image or a release archive:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.3.1 -R extoor/whoami
-gh attestation verify whoami_0.3.1_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.4.0 -R extoor/whoami
+gh attestation verify whoami_0.4.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Found a vulnerability? Please open a private advisory: *Security → Report a vulnerability*.
@@ -194,7 +222,7 @@ make fuzz         # 30 s of fuzzing of the text escaping
 ```
 
 Images are built only by GitHub Actions (`.github/workflows/images.yml`), for linux/amd64 and linux/arm64. Tags:
-`0.3.1`, `0.3`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
+`0.4.0`, `0.4`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
 
 ## Versions
 

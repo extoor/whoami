@@ -36,7 +36,7 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.3.1
+  ghcr.io/extoor/whoami:0.4.0
 
 curl http://127.0.0.1:8080/
 ```
@@ -44,7 +44,7 @@ curl http://127.0.0.1:8080/
 ```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.3.1
+Version:     0.4.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -64,7 +64,7 @@ Headers:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.3.1
+    image: ghcr.io/extoor/whoami:0.4.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -82,6 +82,27 @@ services:
 ```
 
 Образ працює під UID 65532, перевірка здоров'я вбудована (`/whoami --healthcheck`), більше нічого не потрібно.
+
+Взаємний TLS між Traefik і whoami (Traefik пред'являє клієнтський сертифікат, whoami відповідає по HTTPS своїм):
+
+```yaml
+services:
+  whoami:
+    # … як вище, плюс:
+    environment:
+      WHOAMI_TLS_CERT: /certs/whoami.service.pem
+      WHOAMI_TLS_KEY: /certs/whoami.service-key.pem
+      WHOAMI_TLS_CLIENT_CA: /certs/rootCA.pem     # відповідати лише клієнтам із сертифікатом цього CA
+    volumes:
+      - ./certs:/certs:ro                        # читається для UID 65532
+    labels:
+      traefik.http.services.whoami.loadbalancer.server.scheme: https
+      traefik.http.services.whoami.loadbalancer.serverstransport: whoami@file   # rootCAs + клієнтський сертифікат
+      traefik.http.services.whoami.loadbalancer.healthcheck.path: /healthz
+```
+
+З TLS перевірка здоров'я образу звертається до другого слухача звичайного HTTP на `127.0.0.1:8081`, який віддає лише
+`/healthz`, тож клієнтський сертифікат їй не потрібен. Оновлений сертифікат підхоплюється без перезапуску.
 
 ## Kubernetes (Helm, Argo CD)
 
@@ -127,7 +148,11 @@ kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
 | `--color` | `WHOAMI_COLOR` | `auto` | кольори в `pretty`: `auto` (лише термінал, не з `NO_COLOR`), `always`, `never` |
 | `--log-level` | `WHOAMI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`; за компонентами: `info,http=debug` (компоненти `main`, `http`) |
 | `--log-format` | `WHOAMI_LOG_FORMAT` | `text` | службовий лог у stderr: `text` (key=value) або `json` |
-| `--healthcheck` | — | — | перевірити `GET /healthz` запущеного сервера й вийти з 0 / 1 |
+| `--tls-cert` | `WHOAMI_TLS_CERT` | — | сертифікат PEM (ланцюжок): лише HTTPS, TLS 1.3; перечитується, коли файл змінюється |
+| `--tls-key` | `WHOAMI_TLS_KEY` | — | закритий ключ PEM до `--tls-cert` |
+| `--tls-client-ca` | `WHOAMI_TLS_CLIENT_CA` | — | сертифікат(и) CA у PEM: вимагати клієнтський сертифікат, підписаний ним (взаємний TLS) |
+| `--health-listen` | `WHOAMI_HEALTH_LISTEN` | `127.0.0.1:8081` | з TLS: адреса звичайного HTTP, що віддає лише `/healthz` (для `--healthcheck`) |
+| `--healthcheck` | — | — | перевірити `GET /healthz` запущеного сервера (`--listen`, з TLS `--health-listen`) й вийти з 0 / 1 |
 | `--version` | — | — | вивести версію й вийти |
 
 ## Адреси
@@ -169,6 +194,9 @@ Access log (stdout), `pretty`:
 - **Захист у браузері.** `Content-Security-Policy` з `default-src 'none'` і хешами єдиних inline-стилю та скрипту,
   `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, без CORS.
+- **TLS.** З `--tls-cert` лише HTTPS і лише TLS 1.3; з `--tls-client-ca` клієнт без сертифіката цього CA не
+  отримує відповіді взагалі (рукостискання не проходить). Слухач звичайного HTTP для перевірки здоров'я — на loopback
+  і відповідає лише на `/healthz`.
 - **Менше витоків.** Адреси інтерфейсів лише з `--show-ips`; `X-Forwarded-For` не враховується без `--trust-proxy`.
 - **Образ.** `FROM scratch`: один статичний бінарник, без shell і пакетів ОС; UID 65532; працює з коренем лише для
   читання й без capabilities. Кожна збірка образу перевіряється trivy й падає на будь-якій знахідці HIGH або
@@ -181,8 +209,8 @@ Access log (stdout), `pretty`:
 Перевірити образ або архів релізу:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.3.1 -R extoor/whoami
-gh attestation verify whoami_0.3.1_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.4.0 -R extoor/whoami
+gh attestation verify whoami_0.4.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Знайшли вразливість? Повідомте приватно: *Security → Report a vulnerability*.
@@ -198,7 +226,7 @@ make fuzz         # 30 с фазингу екранування тексту
 ```
 
 Образи збирає лише GitHub Actions (`.github/workflows/images.yml`), для linux/amd64 і linux/arm64. Теги:
-`0.3.1`, `0.3`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (щотижнева перезбірка).
+`0.4.0`, `0.4`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (щотижнева перезбірка).
 
 ## Версії
 
