@@ -1,0 +1,4 @@
+# only what the image is built from
+*
+!go.mod
+!*.go

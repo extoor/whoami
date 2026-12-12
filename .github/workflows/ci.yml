@@ -1,0 +1,49 @@
+# Code checks: on pull requests, and on pushes that change code, modules or this workflow (a docs-only push checks
+# nothing here). The secrets scan and the VERSION / CHANGELOG check run on every push: checks.yml.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - go.mod
+      - '**.go'
+      - Makefile
+      - .github/workflows/ci.yml
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'   # Mondays: govulncheck finds new advisories without a push
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: gofmt, vet, staticcheck, tests, fuzz, govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - run: go test -race -count=1 ./...
+      - name: fuzz the terminal escaping (60 s)
+        run: go test -run '^$' -fuzz FuzzSafeText -fuzztime 60s .
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: no dependencies
+        run: |
+          # the program uses the standard library only; a new module needs a reason (and goes through Dependabot)
+          test -z "$(go list -m all | tail -n +2)" || { go list -m all; echo "::error::unexpected module dependency"; exit 1; }

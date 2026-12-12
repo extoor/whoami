@@ -1,0 +1,182 @@
+[English](README.md) | [Українська](README.uk.md) | **Русский**
+
+# whoami
+
+<p align="center">
+  <a href="https://github.com/extoor/whoami/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/extoor/whoami/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/extoor/whoami/actions/workflows/checks.yml?query=branch%3Amain"><img src="https://github.com/extoor/whoami/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks (gitleaks)"></a>
+  <a href="https://github.com/extoor/whoami/actions/workflows/images.yml?query=branch%3Amain"><img src="https://github.com/extoor/whoami/actions/workflows/images.yml/badge.svg?branch=main" alt="Docker images"></a>
+  <a href="https://github.com/extoor/whoami/actions/workflows/scan.yml"><img src="https://github.com/extoor/whoami/actions/workflows/scan.yml/badge.svg" alt="Image scan (trivy)"></a>
+  <a href="https://github.com/extoor/whoami/actions/workflows/codeql.yml?query=branch%3Amain"><img src="https://github.com/extoor/whoami/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a>
+  <br>
+  <a href="https://github.com/extoor/whoami/releases/latest"><img src="https://img.shields.io/github/v/release/extoor/whoami?sort=semver" alt="Release"></a>
+  <a href="https://github.com/extoor/whoami/pkgs/container/whoami"><img src="https://img.shields.io/badge/ghcr.io-extoor%2Fwhoami-2496ed?logo=docker&logoColor=white" alt="ghcr.io/extoor/whoami"></a>
+  <img src="https://img.shields.io/badge/image-scratch%20%C2%B7%20amd64%20%C2%B7%20arm64-2496ed?logo=docker&logoColor=white" alt="scratch, amd64, arm64">
+  <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="Dependencies: 0">
+  <img src="https://img.shields.io/github/go-mod/go-version/extoor/whoami?logo=go" alt="Go">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
+
+Небольшой HTTP-сервис только для чтения: показывает, **кто ответил** (имя экземпляра, имя хоста, версия, время), и
+**что он увидел в запросе** (метод, URI, протокол, хост, адрес клиента, заголовки). Ставится за обратный прокси,
+чтобы проверить маршрутизацию, TLS, балансировку и заголовки, которые добавляет прокси.
+
+- **Браузер** → аккуратная HTML-страница (светлая и тёмная тема, время в вашем часовом поясе).
+- **curl / консоль** → обычный текст.
+- **JSON** → `?format=json` или `Accept: application/json`.
+
+Сделан так, чтобы его можно было открыть наружу: учётные данные и cookie не показываются никогда, сервер только
+читает, каждый ответ ограничен по размеру. Только стандартная библиотека, один статический бинарник на пустом образе
+(`scratch`).
+
+## Запуск
+
+```sh
+docker run -d --name whoami \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 32m --pids-limit 32 \
+  -p 127.0.0.1:8080:8080 \
+  ghcr.io/extoor/whoami:0.1.0
+
+curl http://127.0.0.1:8080/
+```
+
+```text
+Name:        edge-1
+Hostname:    3f2a9c1d7b4e
+Version:     0.1.0
+Time:        2026-12-12 08:48:57 UTC
+
+Request:     GET /hello?x=1 HTTP/1.1
+Host:        whoami.example.org
+Client:      192.0.2.10
+RemoteAddr:  172.20.0.3:53459
+
+Headers:
+  Accept: */*
+  Authorization: [hidden, 8 bytes]
+  User-Agent: curl/8.7.1
+  X-Forwarded-For: 192.0.2.10
+```
+
+За Traefik в docker compose:
+
+```yaml
+services:
+  whoami:
+    image: ghcr.io/extoor/whoami:0.1.0
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 32m
+    pids_limit: 32
+    environment:
+      WHOAMI_NAME: edge-1
+      WHOAMI_TRUST_PROXY: "true"     # адрес клиента берётся из X-Forwarded-For от Traefik
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.whoami.rule: Host(`whoami.example.org`)
+      traefik.http.routers.whoami.entrypoints: websecure
+      traefik.http.routers.whoami.tls.certresolver: letsencrypt
+      traefik.http.services.whoami.loadbalancer.server.port: "8080"
+```
+
+Образ работает под UID 65532, проверка здоровья встроена (`/whoami --healthcheck`), больше ничего не нужно.
+
+## Настройки
+
+У каждого флага есть переменная окружения; флаг важнее.
+
+| Флаг | Переменная | По умолчанию | Смысл |
+|---|---|---|---|
+| `--listen` | `WHOAMI_LISTEN` | `:8080` | адрес, на котором слушать |
+| `--name` | `WHOAMI_NAME` | — | метка экземпляра, показывается первой (до 128 байт) |
+| `--show-ips` | `WHOAMI_SHOW_IPS` | `false` | показывать адреса сетевых интерфейсов (внутренние адреса: по умолчанию выключено) |
+| `--trust-proxy` | `WHOAMI_TRUST_PROXY` | `false` | адрес клиента из последней записи `X-Forwarded-For`; только за прокси, который её ставит |
+| `--max-in-flight` | `WHOAMI_MAX_IN_FLIGHT` | `64` | запросов одновременно (1–10000), остальным `503` |
+| `--access-log` | `WHOAMI_ACCESS_LOG` | `true` | access log в stdout |
+| `--access-log-format` | `WHOAMI_ACCESS_LOG_FORMAT` | `pretty` | `pretty`, `combined` (Apache) или `json` |
+| `--color` | `WHOAMI_COLOR` | `auto` | цвета в `pretty`: `auto` (только терминал, не при `NO_COLOR`), `always`, `never` |
+| `--log-level` | `WHOAMI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`; по компонентам: `info,http=debug` (компоненты `main`, `http`) |
+| `--log-format` | `WHOAMI_LOG_FORMAT` | `text` | служебный лог в stderr: `text` (key=value) или `json` |
+| `--healthcheck` | — | — | проверить `GET /healthz` работающего сервера и выйти с 0 / 1 |
+| `--version` | — | — | вывести версию и выйти |
+
+## Адреса
+
+| Путь | Ответ |
+|---|---|
+| любой путь, `GET` / `HEAD` | страница: HTML для браузеров, текст для консоли, JSON по запросу |
+| `?format=html\|text\|json` | выбрать формат принудительно (другое значение: `400`) |
+| `/healthz` | `ok` (не попадает в access log) |
+
+## Логи
+
+Access log (stdout), `pretty`:
+
+```text
+2026-12-12 08:43:16 EET  200 GET     /                     261 B     97µs  192.0.2.10       curl/8.7.1
+2026-12-12 08:43:16 EET  405 POST    /                      23 B     27µs  192.0.2.10       curl/8.7.1
+```
+
+`combined` — формат Apache Combined, `json` — один объект на строку. Служебный лог (stderr) на `log/slog`:
+настройки при старте, остановка, отклонённые запросы на уровнях `debug` / `warn`. Всё, что приходит от клиента,
+экранируется, поэтому запрос не может сломать или подделать строку лога.
+
+## Безопасность
+
+Что клиент может и чего не может:
+
+- **Только чтение.** `GET` и `HEAD`; любой другой метод — `405`. Запрос с телом получает `413`, соединение
+  закрывается без чтения тела. Файлы не отдаются: любой путь просто показывает запрос.
+- **Никаких секретов на экране.** У `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key` и у
+  любого заголовка, в имени которого есть `auth`, `token`, `secret`, `passw`, `apikey`, `session`, `cookie` или
+  `signature`, показывается только длина.
+- **Ограниченная работа.** Заголовки до 16 КиБ (Go добавляет 4 КиБ запаса; больше — `431`), URI до 2048 байт
+  (`414`), показывается не больше 100 заголовков и 1 КиБ на значение, одновременно `--max-in-flight` запросов
+  (`503`). Таймауты: 5 с на заголовки запроса (медленные клиенты), 10 с чтение / запись, 60 с простой keep-alive.
+- **Без внедрения.** HTML-страница экранирует каждое значение (`html/template`); в тексте управляющие символы
+  терминала, двунаправленные переопределения и неверный UTF-8 становятся видимыми escape-последовательностями; логи
+  экранируют кавычки и управляющие символы.
+- **Защита в браузере.** `Content-Security-Policy` с `default-src 'none'` и хешами единственных inline-стиля и
+  скрипта, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, без CORS.
+- **Меньше утечек.** Адреса интерфейсов только с `--show-ips`; `X-Forwarded-For` не учитывается без `--trust-proxy`.
+- **Образ.** `FROM scratch`: один статический бинарник, без shell и пакетов ОС; UID 65532; работает с корнем только
+  для чтения и без capabilities. Каждая сборка образа проверяется trivy и падает на любой находке HIGH или CRITICAL
+  до публикации, а опубликованный образ сканируется заново каждый день (`scan.yml`, результаты во вкладке
+  Security); у образов есть SBOM и подписанная provenance.
+- **Цепочка поставок.** Ни одной зависимости Go-модулей; GitHub Actions закреплены по SHA коммита, базовые образы по
+  дайджесту, обновляет Dependabot; CI запускает `go vet`, staticcheck, тесты с race detector, фаззинг, govulncheck,
+  CodeQL и gitleaks по всей истории.
+
+Проверить образ или архив релиза:
+
+```sh
+gh attestation verify oci://ghcr.io/extoor/whoami:0.1.0 -R extoor/whoami
+gh attestation verify whoami_0.1.0_linux_amd64.tar.gz -R extoor/whoami
+```
+
+Нашли уязвимость? Сообщите приватно: *Security → Report a vulnerability*.
+
+## Сборка
+
+Go 1.27 или новее, больше ничего.
+
+```sh
+make build        # bin/whoami
+make check        # gofmt, vet, staticcheck, тесты (-race), govulncheck
+make fuzz         # 30 с фаззинга экранирования текста
+```
+
+Образы собирает только GitHub Actions (`.github/workflows/images.yml`), для linux/amd64 и linux/arm64. Теги:
+`0.1.0`, `0.1`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (еженедельная пересборка).
+
+## Версии
+
+`VERSION` и [CHANGELOG.md](CHANGELOG.md): каждое изменение поднимает версию; тег `vX.Y.Z` собирает бинарники релиза
+(GoReleaser, Linux и macOS, amd64 и arm64) и образы с версией.
+
+## Лицензия
+
+[MIT](LICENSE)

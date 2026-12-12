@@ -1,0 +1,50 @@
+# A tag vX.Y.Z: GoReleaser (.goreleaser.yaml) builds archives whoami_<version>_<os>_<arch>.tar.gz (static binary,
+# LICENSE, READMEs, CHANGELOG) for Linux and macOS (amd64, arm64) + SHA256SUMS and publishes the GitHub Release, with
+# the CHANGELOG.md section of that version as the notes. The archives get a build provenance attestation:
+#   gh attestation verify whoami_<version>_<os>_<arch>.tar.gz -R extoor/whoami
+# The images come from images.yml.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  goreleaser:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create the release
+      id-token: write        # sign the provenance attestation (Sigstore)
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0     # GoReleaser needs the tags
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Tag matches VERSION and CHANGELOG
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          [ "$v" = "$(cat VERSION)" ] || { echo "::error::tag $GITHUB_REF_NAME, VERSION $(cat VERSION)"; exit 1; }
+          awk -v v="$v" '$1=="##" && $2==v {on=1; next} $1=="##" && on {exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::no '## $v' section in CHANGELOG.md"; exit 1; }
+
+      - run: go test ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          args: release --clean --release-notes ${{ runner.temp }}/notes.md
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz

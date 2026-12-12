@@ -1,0 +1,16 @@
+# Weekly update pull requests for the actions (pinned by commit SHA), the Go toolchain / modules and the base image
+# (pinned by digest).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly

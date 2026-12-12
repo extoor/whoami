@@ -1,0 +1,130 @@
+# Container image (docker/Dockerfile), linux/amd64 + linux/arm64, in GHCR: ghcr.io/<owner>/<repo>.
+# Every build is scanned with trivy first: any HIGH or CRITICAL finding fails the job and nothing is pushed.
+# Pushed from main and from version tags; pull requests only build and scan. A weekly run rebuilds and rescans, so a
+# new CVE in the Go runtime shows up as a failed run. Docs, CHANGELOG / VERSION alone build nothing.
+name: images
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - go.mod
+      - '*.go'
+      - docker/**
+      - .github/workflows/images.yml
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 1'   # Mondays 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write        # push to GHCR with the workflow's own token
+      id-token: write        # sign the build provenance (Sigstore)
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build info
+        id: info
+        run: |
+          {
+            echo "version=$(cat VERSION)"
+            echo "commit=$(git rev-parse --short HEAD)"
+            echo "date=$(git log -1 --format=%cs)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # 1. build for amd64 into the local daemon and scan it; nothing is pushed if this fails
+      - name: Build for the scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: |
+            VERSION=${{ steps.info.outputs.version }}
+            COMMIT=${{ steps.info.outputs.commit }}
+            DATE=${{ steps.info.outputs.date }}
+          platforms: linux/amd64
+          pull: true
+          load: true
+          tags: whoami:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: trivy (HIGH, CRITICAL, fixed or not)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
+            image --exit-code 1 --severity HIGH,CRITICAL --scanners vuln,secret,misconfig --no-progress whoami:scan
+      - name: The image runs and answers
+        run: |
+          docker run -d --name w --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 whoami:scan
+          for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/ | grep -q "^Version: *${{ steps.info.outputs.version }}$"
+          test "$(docker inspect -f '{{.Config.User}}' w)" = "65532:65532"
+          docker exec w /whoami --healthcheck
+          docker rm -f w
+
+      # 2. the real build, both architectures, pushed except for pull requests
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # immutable tags (sha-…, versions, weekly-…) for deployments; latest follows main
+          tags: |
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=schedule,pattern=weekly-{{date 'YYYYMMDD'}}
+            type=raw,value=latest,enable={{is_default_branch}}
+          labels: |
+            org.opencontainers.image.title=whoami
+            org.opencontainers.image.description=Read-only HTTP service that shows the request: HTML, text or JSON
+            org.opencontainers.image.version=${{ steps.info.outputs.version }}
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: |
+            VERSION=${{ steps.info.outputs.version }}
+            COMMIT=${{ steps.info.outputs.commit }}
+            DATE=${{ steps.info.outputs.date }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+      - name: Attest the image
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
