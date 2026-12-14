@@ -11,7 +11,7 @@
   <br>
   <a href="https://github.com/extoor/whoami/releases/latest"><img src="https://img.shields.io/github/v/release/extoor/whoami?sort=semver" alt="Release"></a>
   <a href="https://github.com/extoor/whoami/pkgs/container/whoami"><img src="https://img.shields.io/badge/ghcr.io-extoor%2Fwhoami-2496ed?logo=docker&logoColor=white" alt="ghcr.io/extoor/whoami"></a>
-  <img src="https://img.shields.io/badge/image-scratch%20%C2%B7%20amd64%20%C2%B7%20arm64-2496ed?logo=docker&logoColor=white" alt="scratch, amd64, arm64">
+  <img src="https://img.shields.io/badge/image-scratch%20%C2%B7%20amd64%20%C2%B7%20arm64%20%C2%B7%20armv7-2496ed?logo=docker&logoColor=white" alt="scratch, amd64, arm64, armv7">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="Dependencies: 0">
   <img src="https://img.shields.io/github/go-mod/go-version/extoor/whoami?logo=go" alt="Go">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
@@ -35,7 +35,7 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.4.0
+  ghcr.io/extoor/whoami:0.5.0
 
 curl http://127.0.0.1:8080/
 ```
@@ -43,7 +43,7 @@ curl http://127.0.0.1:8080/
 ```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.4.0
+Version:     0.5.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -63,7 +63,7 @@ Behind Traefik with docker compose:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.4.0
+    image: ghcr.io/extoor/whoami:0.5.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -205,8 +205,8 @@ What a client can and cannot do:
 Verify an image or a release archive:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.4.0 -R extoor/whoami
-gh attestation verify whoami_0.4.0_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.5.0 -R extoor/whoami
+gh attestation verify whoami_0.5.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Found a vulnerability? Please open a private advisory: *Security → Report a vulnerability*.
@@ -221,13 +221,13 @@ make check        # gofmt, vet, staticcheck, tests (-race), govulncheck
 make fuzz         # 30 s of fuzzing of the text escaping
 ```
 
-Images are built only by GitHub Actions (`.github/workflows/images.yml`), for linux/amd64 and linux/arm64. Tags:
-`0.4.0`, `0.4`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
+Images are built only by GitHub Actions (`.github/workflows/images.yml`), for linux/amd64, linux/arm64 and linux/arm/v7. Tags:
+`0.5.0`, `0.5`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
 
 ## Versions
 
 `VERSION` and [CHANGELOG.md](CHANGELOG.md): every change raises the version; a tag `vX.Y.Z` builds the release
-binaries (GoReleaser, Linux and macOS, amd64 and arm64) and the versioned images.
+binaries (GoReleaser, Linux and macOS, amd64 and arm64, Linux also armv7) and the versioned images.
 
 ## License
 

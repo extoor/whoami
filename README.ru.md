@@ -11,7 +11,7 @@
   <br>
   <a href="https://github.com/extoor/whoami/releases/latest"><img src="https://img.shields.io/github/v/release/extoor/whoami?sort=semver" alt="Release"></a>
   <a href="https://github.com/extoor/whoami/pkgs/container/whoami"><img src="https://img.shields.io/badge/ghcr.io-extoor%2Fwhoami-2496ed?logo=docker&logoColor=white" alt="ghcr.io/extoor/whoami"></a>
-  <img src="https://img.shields.io/badge/image-scratch%20%C2%B7%20amd64%20%C2%B7%20arm64-2496ed?logo=docker&logoColor=white" alt="scratch, amd64, arm64">
+  <img src="https://img.shields.io/badge/image-scratch%20%C2%B7%20amd64%20%C2%B7%20arm64%20%C2%B7%20armv7-2496ed?logo=docker&logoColor=white" alt="scratch, amd64, arm64, armv7">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="Dependencies: 0">
   <img src="https://img.shields.io/github/go-mod/go-version/extoor/whoami?logo=go" alt="Go">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
@@ -36,7 +36,7 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.4.0
+  ghcr.io/extoor/whoami:0.5.0
 
 curl http://127.0.0.1:8080/
 ```
@@ -44,7 +44,7 @@ curl http://127.0.0.1:8080/
 ```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.4.0
+Version:     0.5.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -64,7 +64,7 @@ Headers:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.4.0
+    image: ghcr.io/extoor/whoami:0.5.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -209,8 +209,8 @@ Access log (stdout), `pretty`:
 Проверить образ или архив релиза:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.4.0 -R extoor/whoami
-gh attestation verify whoami_0.4.0_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.5.0 -R extoor/whoami
+gh attestation verify whoami_0.5.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Нашли уязвимость? Сообщите приватно: *Security → Report a vulnerability*.
@@ -225,13 +225,13 @@ make check        # gofmt, vet, staticcheck, тесты (-race), govulncheck
 make fuzz         # 30 с фаззинга экранирования текста
 ```
 
-Образы собирает только GitHub Actions (`.github/workflows/images.yml`), для linux/amd64 и linux/arm64. Теги:
-`0.4.0`, `0.4`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (еженедельная пересборка).
+Образы собирает только GitHub Actions (`.github/workflows/images.yml`), для linux/amd64, linux/arm64 и linux/arm/v7. Теги:
+`0.5.0`, `0.5`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (еженедельная пересборка).
 
 ## Версии
 
 `VERSION` и [CHANGELOG.md](CHANGELOG.md): каждое изменение поднимает версию; тег `vX.Y.Z` собирает бинарники релиза
-(GoReleaser, Linux и macOS, amd64 и arm64) и образы с версией.
+(GoReleaser, Linux и macOS, amd64 и arm64, Linux также armv7) и образы с версией.
 
 ## Лицензия
 
