@@ -1,4 +1,4 @@
-# Daily vulnerability scan of the published image (ghcr.io/<owner>/<repo>:latest, linux/amd64 and linux/arm64) with
+# Daily vulnerability scan of the published image (ghcr.io/<owner>/<repo>:latest, linux/amd64, linux/arm64, linux/arm/v7) with
 # trivy: results go to the repository's Security tab (SARIF), and the run fails on any HIGH or CRITICAL finding, so a
 # CVE published after the last build shows up as a red badge even without a push. Also after every images run on main.
 name: image scan
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux/amd64, linux/arm64]
+        platform: [linux/amd64, linux/arm64, linux/arm/v7]
     steps:
       - name: trivy (SARIF for the Security tab)
         env:

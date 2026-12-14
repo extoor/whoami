@@ -2,6 +2,13 @@
 
 All notable changes; versions follow [semver](https://semver.org). Every change raises `VERSION` and adds an entry.
 
+## 0.5.0 (2026-12-14)
+
+- Container image also for linux/arm/v7 (32-bit ARM hosts such as Turris Omnia): `GOARM` comes from the build
+  platform's variant; the daily trivy scan covers it too. Release archives also for linux armv7
+  (`whoami_<version>_linux_armv7.tar.gz`).
+- Chart 0.5.0: appVersion 0.5.0 (no chart changes).
+
 ## 0.4.0 (2026-12-12)
 
 - TLS: `--tls-cert` / `--tls-key` (`WHOAMI_TLS_CERT`, `WHOAMI_TLS_KEY`) serve HTTPS only, TLS 1.3 only; a renewed

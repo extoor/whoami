@@ -1,5 +1,5 @@
 # A tag vX.Y.Z: GoReleaser (.goreleaser.yaml) builds archives whoami_<version>_<os>_<arch>.tar.gz (static binary,
-# LICENSE, READMEs, CHANGELOG) for Linux and macOS (amd64, arm64) + SHA256SUMS and publishes the GitHub Release, with
+# LICENSE, READMEs, CHANGELOG) for Linux (amd64, arm64, armv7) and macOS (amd64, arm64) + SHA256SUMS and publishes the GitHub Release, with
 # the CHANGELOG.md section of that version as the notes. The archives get a build provenance attestation:
 #   gh attestation verify whoami_<version>_<os>_<arch>.tar.gz -R extoor/whoami
 # The images come from images.yml.

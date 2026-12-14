@@ -1,4 +1,4 @@
-# Container image (docker/Dockerfile), linux/amd64 + linux/arm64, in GHCR: ghcr.io/<owner>/<repo>.
+# Container image (docker/Dockerfile), linux/amd64 + linux/arm64 + linux/arm/v7, in GHCR: ghcr.io/<owner>/<repo>.
 # Every build is scanned with trivy first: any HIGH or CRITICAL finding fails the job and nothing is pushed.
 # Pushed from main and from version tags; pull requests only build and scan. A weekly run rebuilds and rescans, so a
 # new CVE in the Go runtime shows up as a failed run. Docs, CHANGELOG / VERSION alone build nothing.
@@ -113,7 +113,7 @@ jobs:
             VERSION=${{ steps.info.outputs.version }}
             COMMIT=${{ steps.info.outputs.commit }}
             DATE=${{ steps.info.outputs.date }}
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
