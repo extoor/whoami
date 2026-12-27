@@ -43,7 +43,7 @@ jobs:
             aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 \
             image --image-src remote --platform "$PLATFORM" --scanners vuln,secret --no-progress \
             --format sarif --output /out/trivy.sarif "$IMAGE"
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif
           category: trivy-${{ matrix.platform }}
