@@ -44,7 +44,11 @@ jobs:
         run: go test -run '^$' -fuzz FuzzSafeText -fuzztime 60s .
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-      - name: no dependencies
+      - name: dependencies
         run: |
-          # the program uses the standard library only; a new module needs a reason (and goes through Dependabot)
-          test -z "$(go list -m all | tail -n +2)" || { go list -m all; echo "::error::unexpected module dependency"; exit 1; }
+          # standard library plus lipgloss (console tables); a new direct module needs a reason (and goes through Dependabot)
+          allowed='charm.land/lipgloss/v2'
+          direct=$(go list -m -f '{{if not (or .Main .Indirect)}}{{.Path}}{{end}}' all)
+          test "$direct" = "$allowed" || { printf '%s\n' "$direct"; echo "::error::unexpected direct module dependency"; exit 1; }
+          go mod verify
+          go mod tidy -diff

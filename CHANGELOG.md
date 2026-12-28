@@ -11,6 +11,8 @@ All notable changes; versions follow [semver](https://semver.org). Every change 
   at once (others wait, or give up when the client leaves). Largest page: 11.6 ms and 3.9 MB per table (full values
   would be 38 ms and 11 MB); an ordinary curl request 0.26 ms.
 - Chart 0.6.0: appVersion 0.6.0 (no chart changes).
+- First module dependency (lipgloss): the image build downloads modules checked against `go.sum`; CI allows exactly
+  this one direct module and checks `go mod verify` and `go mod tidy -diff`.
 
 ## 0.5.0 (2026-12-14)
 
