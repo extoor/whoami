@@ -94,7 +94,7 @@ const pageHTML = `<!DOCTYPE html>
     {{end}}{{if .Request.HeadersOmitted}}<tr><th>…</th><td>{{.Request.HeadersOmitted}} more not shown</td></tr>{{end}}
   </table>
 </section>
-<footer>Text: <code>curl &lt;this address&gt;</code> · JSON: <code>?format=json</code> · Credentials and cookies are never shown.</footer>
+<footer>Console: <code>curl &lt;this address&gt;</code> · plain text: <code>?format=raw</code> · JSON: <code>?format=json</code> · Credentials and cookies are never shown.</footer>
 </main>
 <script>` + pageJS + `</script>
 </body>

@@ -1,7 +1,7 @@
 package main
 
-// The handler: what the server knows about itself and about the request, as an HTML page (browsers), plain text
-// (curl and other consoles) or JSON. Read-only by design: GET and HEAD only, no request body, no files, nothing that
+// The handler: what the server knows about itself and about the request, as an HTML page (browsers), tables (curl
+// and other consoles, textview.go), raw plain text (?format=raw or ?raw, for scripts) or JSON. Read-only by design: GET and HEAD only, no request body, no files, nothing that
 // lets a client make the server do work beyond rendering one bounded page.
 
 import (
@@ -99,9 +99,14 @@ func isSensitive(name string) bool {
 	return false
 }
 
+// maxTableRenders: console tables drawn at once (each takes up to ~4 MB for the largest page, textview.go); more wait
+// for a slot, so the memory of the drawing stays bounded whatever MaxInFlight is.
+const maxTableRenders = 4
+
 type handler struct {
-	opts  Options
-	slots chan struct{}
+	opts   Options
+	slots  chan struct{}
+	tables chan struct{}
 }
 
 // newHandler returns the whole HTTP handler (without the access log).
@@ -118,7 +123,7 @@ func newHandler(o Options) http.Handler {
 	if o.MaxInFlight <= 0 {
 		o.MaxInFlight = 64
 	}
-	return &handler{opts: o, slots: make(chan struct{}, o.MaxInFlight)}
+	return &handler{opts: o, slots: make(chan struct{}, o.MaxInFlight), tables: make(chan struct{}, maxTableRenders)}
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -177,9 +182,19 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		err = enc.Encode(info)
-	default:
+	case "raw":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		err = renderText(w, info)
+		err = renderRaw(w, info)
+	default:
+		select { // blocks until a drawing slot is free or the client is gone
+		case h.tables <- struct{}{}:
+		case <-r.Context().Done():
+			log.Debug("client gone while waiting to draw", "client", info.Request.ClientIP)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		err = renderTable(w, info)
+		<-h.tables
 	}
 	if err != nil {
 		log.Debug("write failed", "client", info.Request.ClientIP, "format", format, "err", err)
@@ -253,15 +268,19 @@ func (h *handler) interfaceIPs() []string {
 	return ips
 }
 
-// negotiate picks the format: ?format=html|text|json first, then the Accept header (browsers ask for text/html,
-// curl sends */*). Anything else in ?format is an error.
+// negotiate picks the format: ?format=html|text|raw|json first (?raw alone is short for ?format=raw), then the
+// Accept header (browsers ask for text/html, curl sends */*). Anything else in ?format is an error.
 func negotiate(r *http.Request) (string, bool) {
-	if f := r.URL.Query().Get("format"); f != "" {
+	q := r.URL.Query()
+	if f := q.Get("format"); f != "" {
 		switch f {
-		case "html", "text", "json":
+		case "html", "text", "raw", "json":
 			return f, true
 		}
 		return "", false
+	}
+	if q.Has("raw") {
+		return "raw", true
 	}
 	accept := strings.ToLower(r.Header.Get("Accept"))
 	switch {
@@ -274,11 +293,14 @@ func negotiate(r *http.Request) (string, bool) {
 }
 
 // bound cuts a client-controlled string to maxShownValue bytes (on a rune boundary).
-func bound(s string) string {
-	if len(s) <= maxShownValue {
+func bound(s string) string { return boundTo(s, maxShownValue) }
+
+// boundTo cuts s to n bytes (on a rune boundary) and says how long it was.
+func boundTo(s string, n int) string {
+	if len(s) <= n {
 		return s
 	}
-	return truncate(s, maxShownValue) + "… (" + strconv.Itoa(len(s)) + " bytes)"
+	return truncate(s, n) + "… (" + strconv.Itoa(len(s)) + " bytes)"
 }
 
 // decodeRune decodes the first rune of s; -1 for a byte that does not start valid UTF-8.
@@ -322,8 +344,9 @@ func safeText(s string) string {
 	return b.String()
 }
 
-// renderText writes the plain-text form; times in the server's local time zone.
-func renderText(w http.ResponseWriter, in Info) error {
+// renderRaw writes the raw plain-text form (no colours, no borders: for scripts and logs); times in the server's
+// local time zone.
+func renderRaw(w http.ResponseWriter, in Info) error {
 	var b strings.Builder
 	row := func(k, v string) { fmt.Fprintf(&b, "%-12s %s\n", k+":", safeText(v)) }
 	if in.Name != "" {

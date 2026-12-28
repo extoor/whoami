@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -103,7 +104,7 @@ func TestSensitiveHeadersHidden(t *testing.T) {
 		"X-Client-Secret":           "s3cr3t-value-7",
 		"X-Session-Id":              "s3cr3t-value-8",
 	}
-	for _, f := range []string{"text", "html", "json"} {
+	for _, f := range []string{"text", "raw", "html", "json"} {
 		r := httptest.NewRequest("GET", "/?format="+f, nil)
 		for k, v := range secrets {
 			r.Header.Set(k, v)
@@ -249,6 +250,28 @@ func TestBusy(t *testing.T) {
 	}
 }
 
+func TestTableWaitsForASlot(t *testing.T) {
+	hh := testHandler(Options{}).(*handler)
+	for range maxTableRenders {
+		hh.tables <- struct{}{} // every drawing slot taken
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the client is gone
+	w := do(t, hh, httptest.NewRequest("GET", "/", nil).WithContext(ctx))
+	if w.Body.Len() != 0 {
+		t.Errorf("drew a table without a slot: %d bytes", w.Body.Len())
+	}
+	if w := do(t, hh, httptest.NewRequest("GET", "/?format=raw", nil)); w.Code != 200 || w.Body.Len() == 0 {
+		t.Errorf("raw needs no drawing slot: %d", w.Code)
+	}
+	for range maxTableRenders {
+		<-hh.tables
+	}
+	if w := do(t, hh, httptest.NewRequest("GET", "/", nil)); w.Body.Len() == 0 {
+		t.Errorf("no table with free slots")
+	}
+}
+
 func TestHealth(t *testing.T) {
 	w := do(t, testHandler(Options{}), httptest.NewRequest("GET", healthPath, nil))
 	if w.Code != 200 || w.Body.String() != "ok\n" {
@@ -256,21 +279,81 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+// sgr matches the colour / style sequences the table form draws itself (ESC [ … m); nothing else may be raw.
+var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// vRuns: the pieces of the long test value in a table (other words have a lone v).
+var vRuns = regexp.MustCompile(`v{8,}`)
+
 func TestTextEscapesTerminalControls(t *testing.T) {
-	r := httptest.NewRequest("GET", "/", nil)
-	r.Header.Set("X-Ansi", "\x1b[2J\x1b]0;pwned\x07red")
-	r.Header["X-Bidi"] = []string{"abc\u202edcba"}
-	r.Header["X-Bad"] = []string{"a\xffb\u0085c"}
-	body := do(t, testHandler(Options{}), r).Body.String()
-	for _, c := range body {
-		if (unicode.IsControl(c) && c != '\n') || unicode.Is(unicode.Bidi_Control, c) || c == utf8.RuneError {
-			t.Fatalf("raw control character %U in the text output", c)
+	for _, q := range []string{"?format=raw", "?format=text"} {
+		r := httptest.NewRequest("GET", "/"+q, nil)
+		r.Header.Set("X-Ansi", "\x1b[2J\x1b]0;pwned\x07red")
+		r.Header["X-Bidi"] = []string{"abc\u202edcba"}
+		r.Header["X-Bad"] = []string{"a\xffb\u0085c"}
+		body := do(t, testHandler(Options{}), r).Body.String()
+		if q == "?format=raw" && strings.ContainsRune(body, 0x1b) {
+			t.Fatalf("%s: ESC in the raw output", q)
+		}
+		plain := sgr.ReplaceAllString(body, "")
+		for _, c := range plain {
+			if (unicode.IsControl(c) && c != '\n') || unicode.Is(unicode.Bidi_Control, c) || c == utf8.RuneError {
+				t.Fatalf("%s: raw control character %U in the output", q, c)
+			}
+		}
+		for _, want := range []string{`\x1b[2J`, `\u202e`, `\xff`, `\x85`} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("%s: escape %s missing", q, want)
+			}
 		}
 	}
-	for _, want := range []string{`\x1b[2J`, `\u202e`, `\xff`, `\x85`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("escape %s missing", want)
+}
+
+func TestRawAndTableForms(t *testing.T) {
+	h := testHandler(Options{Name: "edge-1"})
+	get := func(target string) string {
+		r := httptest.NewRequest("GET", target, nil)
+		r.Header.Set("X-Long", strings.Repeat("v", 300))
+		r.Header.Set("Authorization", "Bearer secret-value")
+		w := do(t, h, r)
+		if w.Code != 200 || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Fatalf("%s: %d %q", target, w.Code, w.Header().Get("Content-Type"))
 		}
+		return w.Body.String()
+	}
+	raw := get("/?format=raw")
+	if short := get("/?raw"); strings.Replace(short, "GET /?raw ", "GET /?format=raw ", 1) != raw {
+		t.Errorf("?raw differs from ?format=raw")
+	}
+	for _, want := range []string{"Name:        edge-1\n", "Headers:\n", "  X-Long: vvv", "  Authorization: [hidden, 19 bytes]"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("raw: %q missing", want)
+		}
+	}
+	tbl := sgr.ReplaceAllString(get("/"), "")
+	for _, want := range []string{"Server", "Request", "Headers (2)", "╭", "edge-1", "[hidden, 19 bytes]", "?format=raw"} {
+		if !strings.Contains(tbl, want) {
+			t.Errorf("table: %q missing", want)
+		}
+	}
+	if strings.Contains(tbl, "secret-value") || strings.Contains(raw, "secret-value") {
+		t.Errorf("credential shown")
+	}
+	// the 300-byte value is cut to maxTableValue and wraps: every line stays within the table width
+	n := 0
+	for _, line := range strings.Split(tbl, "\n") {
+		if w := utf8.RuneCountInString(line); w > maxTableWidth {
+			t.Errorf("line of %d runes > %d: %q", w, maxTableWidth, line)
+		}
+		for _, run := range vRuns.FindAllString(line, -1) {
+			n += len(run)
+		}
+	}
+	if n != maxTableValue || !strings.Contains(tbl, "(300 bytes)") {
+		t.Errorf("long value: %d v shown, want %d and the full length", n, maxTableValue)
+	}
+	if !strings.Contains(raw, strings.Repeat("v", 300)) {
+		t.Errorf("raw does not show the whole value")
 	}
 }
 

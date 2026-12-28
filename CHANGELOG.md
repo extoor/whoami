@@ -2,6 +2,16 @@
 
 All notable changes; versions follow [semver](https://semver.org). Every change raises `VERSION` and adds an entry.
 
+## 0.6.0 (2026-12-28)
+
+- Console output (curl, `?format=text`) drawn as colour tables with Charm lipgloss: Server, Request, Headers; the 16
+  ANSI colours, so the client's terminal theme decides how they look. Long values wrap at 120 columns.
+- The previous plain text stays as `?format=raw` (or just `?raw`) for scripts and logs; HTML and JSON unchanged.
+- Bounded: a header value is cut to 256 bytes in the tables (raw and JSON keep 1 KiB), at most 4 tables are drawn
+  at once (others wait, or give up when the client leaves). Largest page: 11.6 ms and 3.9 MB per table (full values
+  would be 38 ms and 11 MB); an ordinary curl request 0.26 ms.
+- Chart 0.6.0: appVersion 0.6.0 (no chart changes).
+
 ## 0.5.0 (2026-12-14)
 
 - Container image also for linux/arm/v7 (32-bit ARM hosts such as Turris Omnia): `GOARM` comes from the build
