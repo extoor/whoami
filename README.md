@@ -22,11 +22,12 @@ saw of the request** (method, URI, protocol, host, client address, headers). Put
 routing, TLS, load balancing and the headers the proxy adds.
 
 - **Browser** → a clean HTML page (light and dark theme, times in your time zone).
-- **curl / console** → plain text.
+- **curl / console** → colour tables (Charm lipgloss; the 16 ANSI colours, so your terminal theme decides).
+- **Scripts** → plain text as before: `?format=raw` or just `?raw`.
 - **JSON** → `?format=json` or `Accept: application/json`.
 
 Built to be safe to expose: credentials and cookies are never shown, the server only reads, and every response is
-bounded. Standard library only, one static binary on an empty (`scratch`) image.
+bounded. Standard library plus Charm lipgloss for the console tables, one static binary on an empty (`scratch`) image.
 
 ## Run
 
@@ -35,15 +36,46 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.5.0
+  ghcr.io/extoor/whoami:0.6.0
 
 curl http://127.0.0.1:8080/
 ```
 
 ```text
+Server
+╭──────────┬─────────────────────────╮
+│ Name     │ edge-1                  │
+│ Hostname │ 3f2a9c1d7b4e            │
+│ Version  │ 0.6.0                   │
+│ Time     │ 2026-12-12 08:48:57 UTC │
+╰──────────┴─────────────────────────╯
+
+Request
+╭────────────┬─────────────────────────╮
+│ Request    │ GET /hello?x=1 HTTP/1.1 │
+│ Host       │ whoami.example.org      │
+│ Client     │ 192.0.2.10              │
+│ RemoteAddr │ 172.20.0.3:53459        │
+╰────────────┴─────────────────────────╯
+
+Headers (4)
+╭─────────────────┬───────────────────╮
+│ Name            │ Value             │
+├─────────────────┼───────────────────┤
+│ Accept          │ */*               │
+│ Authorization   │ [hidden, 8 bytes] │
+│ User-Agent      │ curl/8.7.1        │
+│ X-Forwarded-For │ 192.0.2.10        │
+╰─────────────────┴───────────────────╯
+Full values, plain text: ?format=raw · JSON: ?format=json · credentials and cookies are never shown
+```
+
+Plain text (`curl 'http://127.0.0.1:8080/?raw'`):
+
+```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.5.0
+Version:     0.6.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -63,7 +95,7 @@ Behind Traefik with docker compose:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.5.0
+    image: ghcr.io/extoor/whoami:0.6.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -157,8 +189,9 @@ Every flag has an environment variable; the flag wins.
 
 | Path | Answer |
 |---|---|
-| any path, `GET` / `HEAD` | the page: HTML for browsers, text for consoles, JSON on request |
-| `?format=html\|text\|json` | force a format (anything else: `400`) |
+| any path, `GET` / `HEAD` | the page: HTML for browsers, tables for consoles, JSON on request |
+| `?format=html\|text\|raw\|json` | force a format (anything else: `400`); `text` = the console tables, `raw` = plain text |
+| `?raw` | short for `?format=raw` |
 | `/healthz` | `ok` (not in the access log) |
 
 ## Logs
@@ -184,9 +217,9 @@ What a client can and cannot do:
   header whose name contains `auth`, `token`, `secret`, `passw`, `apikey`, `session`, `cookie` or `signature` show
   only their length.
 - **Bounded work.** Headers up to 16 KiB (Go adds a 4 KiB margin; `431` above that), URI up to 2048 bytes (`414`), at most 100 headers and 1 KiB
-  per value shown, `--max-in-flight` requests at once (`503`). Timeouts: 5 s for the request headers (slow clients),
+  per value shown (256 bytes in the console tables, at most 4 tables drawn at once), `--max-in-flight` requests at once (`503`). Timeouts: 5 s for the request headers (slow clients),
   10 s read / write, 60 s idle keep-alive.
-- **No injection.** The HTML page escapes every value (`html/template`); the text output turns terminal control
+- **No injection.** The HTML page escapes every value (`html/template`); the console and plain-text output turn terminal control
   characters, bidirectional overrides and invalid UTF-8 into visible escapes; the logs escape quotes and controls.
 - **Browser hardening.** `Content-Security-Policy` with `default-src 'none'` and hashes for the one inline style and
   script, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
@@ -205,8 +238,8 @@ What a client can and cannot do:
 Verify an image or a release archive:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.5.0 -R extoor/whoami
-gh attestation verify whoami_0.5.0_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.6.0 -R extoor/whoami
+gh attestation verify whoami_0.6.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Found a vulnerability? Please open a private advisory: *Security → Report a vulnerability*.
@@ -222,7 +255,7 @@ make fuzz         # 30 s of fuzzing of the text escaping
 ```
 
 Images are built only by GitHub Actions (`.github/workflows/images.yml`), for linux/amd64, linux/arm64 and linux/arm/v7. Tags:
-`0.5.0`, `0.5`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
+`0.6.0`, `0.6`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (weekly rebuild).
 
 ## Versions
 

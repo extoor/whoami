@@ -22,11 +22,12 @@
 чтобы проверить маршрутизацию, TLS, балансировку и заголовки, которые добавляет прокси.
 
 - **Браузер** → аккуратная HTML-страница (светлая и тёмная тема, время в вашем часовом поясе).
-- **curl / консоль** → обычный текст.
+- **curl / консоль** → цветные таблицы (Charm lipgloss; 16 цветов ANSI, так что вид определяет тема вашего терминала).
+- **Скрипты** → обычный текст, как раньше: `?format=raw` или просто `?raw`.
 - **JSON** → `?format=json` или `Accept: application/json`.
 
 Сделан так, чтобы его можно было открыть наружу: учётные данные и cookie не показываются никогда, сервер только
-читает, каждый ответ ограничен по размеру. Только стандартная библиотека, один статический бинарник на пустом образе
+читает, каждый ответ ограничен по размеру. Стандартная библиотека и Charm lipgloss для таблиц в консоли, один статический бинарник на пустом образе
 (`scratch`).
 
 ## Запуск
@@ -36,15 +37,46 @@ docker run -d --name whoami \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 32m --pids-limit 32 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/extoor/whoami:0.5.0
+  ghcr.io/extoor/whoami:0.6.0
 
 curl http://127.0.0.1:8080/
 ```
 
 ```text
+Server
+╭──────────┬─────────────────────────╮
+│ Name     │ edge-1                  │
+│ Hostname │ 3f2a9c1d7b4e            │
+│ Version  │ 0.6.0                   │
+│ Time     │ 2026-12-12 08:48:57 UTC │
+╰──────────┴─────────────────────────╯
+
+Request
+╭────────────┬─────────────────────────╮
+│ Request    │ GET /hello?x=1 HTTP/1.1 │
+│ Host       │ whoami.example.org      │
+│ Client     │ 192.0.2.10              │
+│ RemoteAddr │ 172.20.0.3:53459        │
+╰────────────┴─────────────────────────╯
+
+Headers (4)
+╭─────────────────┬───────────────────╮
+│ Name            │ Value             │
+├─────────────────┼───────────────────┤
+│ Accept          │ */*               │
+│ Authorization   │ [hidden, 8 bytes] │
+│ User-Agent      │ curl/8.7.1        │
+│ X-Forwarded-For │ 192.0.2.10        │
+╰─────────────────┴───────────────────╯
+Full values, plain text: ?format=raw · JSON: ?format=json · credentials and cookies are never shown
+```
+
+Обычный текст (`curl 'http://127.0.0.1:8080/?raw'`):
+
+```text
 Name:        edge-1
 Hostname:    3f2a9c1d7b4e
-Version:     0.5.0
+Version:     0.6.0
 Time:        2026-12-12 08:48:57 UTC
 
 Request:     GET /hello?x=1 HTTP/1.1
@@ -64,7 +96,7 @@ Headers:
 ```yaml
 services:
   whoami:
-    image: ghcr.io/extoor/whoami:0.5.0
+    image: ghcr.io/extoor/whoami:0.6.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -159,8 +191,9 @@ kubectl apply -n argocd -f deploy/argocd/image-updater.yaml
 
 | Путь | Ответ |
 |---|---|
-| любой путь, `GET` / `HEAD` | страница: HTML для браузеров, текст для консоли, JSON по запросу |
-| `?format=html\|text\|json` | выбрать формат принудительно (другое значение: `400`) |
+| любой путь, `GET` / `HEAD` | страница: HTML для браузеров, таблицы для консоли, JSON по запросу |
+| `?format=html\|text\|raw\|json` | выбрать формат принудительно (другое значение: `400`); `text` = таблицы для консоли, `raw` = обычный текст |
+| `?raw` | коротко для `?format=raw` |
 | `/healthz` | `ok` (не попадает в access log) |
 
 ## Логи
@@ -186,9 +219,9 @@ Access log (stdout), `pretty`:
   любого заголовка, в имени которого есть `auth`, `token`, `secret`, `passw`, `apikey`, `session`, `cookie` или
   `signature`, показывается только длина.
 - **Ограниченная работа.** Заголовки до 16 КиБ (Go добавляет 4 КиБ запаса; больше — `431`), URI до 2048 байт
-  (`414`), показывается не больше 100 заголовков и 1 КиБ на значение, одновременно `--max-in-flight` запросов
+  (`414`), показывается не больше 100 заголовков и 1 КиБ на значение (в таблицах консоли 256 байт, одновременно рисуется не больше 4 таблиц), одновременно `--max-in-flight` запросов
   (`503`). Таймауты: 5 с на заголовки запроса (медленные клиенты), 10 с чтение / запись, 60 с простой keep-alive.
-- **Без внедрения.** HTML-страница экранирует каждое значение (`html/template`); в тексте управляющие символы
+- **Без внедрения.** HTML-страница экранирует каждое значение (`html/template`); в таблицах и тексте управляющие символы
   терминала, двунаправленные переопределения и неверный UTF-8 становятся видимыми escape-последовательностями; логи
   экранируют кавычки и управляющие символы.
 - **Защита в браузере.** `Content-Security-Policy` с `default-src 'none'` и хешами единственных inline-стиля и
@@ -209,8 +242,8 @@ Access log (stdout), `pretty`:
 Проверить образ или архив релиза:
 
 ```sh
-gh attestation verify oci://ghcr.io/extoor/whoami:0.5.0 -R extoor/whoami
-gh attestation verify whoami_0.5.0_linux_amd64.tar.gz -R extoor/whoami
+gh attestation verify oci://ghcr.io/extoor/whoami:0.6.0 -R extoor/whoami
+gh attestation verify whoami_0.6.0_linux_amd64.tar.gz -R extoor/whoami
 ```
 
 Нашли уязвимость? Сообщите приватно: *Security → Report a vulnerability*.
@@ -226,7 +259,7 @@ make fuzz         # 30 с фаззинга экранирования текст
 ```
 
 Образы собирает только GitHub Actions (`.github/workflows/images.yml`), для linux/amd64, linux/arm64 и linux/arm/v7. Теги:
-`0.5.0`, `0.5`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (еженедельная пересборка).
+`0.6.0`, `0.6`, `sha-…`, `latest` (main), `weekly-YYYYMMDD` (еженедельная пересборка).
 
 ## Версии
 
